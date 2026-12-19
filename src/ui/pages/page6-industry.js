@@ -3,7 +3,7 @@
  */
 
 import { generateMegaprojectsFromAI } from '../../actions.js';
-import { MEGAPROJECT_PRESETS } from '../../constants.js';
+import { CIVILIAN_BUILDING_PRESETS, MEGAPROJECT_PRESETS } from '../../constants.js';
 import { getFactoryUsage, getMioModifier } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
 import { deepClone, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
@@ -20,7 +20,7 @@ export function renderPage6Industry(container, app) {
 
         <div class="hoi4m-grid-2">
             <div class="hoi4m-card hoi4m-kpi-card">
-                <div class="hoi4m-kpi-label">民用工厂占用（含情报机构升级 ${usage.intelCiv} 座）</div>
+                <div class="hoi4m-kpi-label">民用工厂占用（含情报升级 ${usage.intelCiv} 座 · 特殊实验设施 ${usage.specialCiv || 0} 座）</div>
                 <div class="hoi4m-kpi-value">
                     <span>${usage.usedCiv} / ${usage.totalCiv}</span>
                     <small class="${usage.freeCiv < 0 ? 'hoi4m-text-danger' : 'hoi4m-text-ok'}">空闲 ${usage.freeCiv}</small>
@@ -37,6 +37,24 @@ export function renderPage6Industry(container, app) {
             </div>
         </div>
 
+        <!-- 常规民用建筑立项 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-building"></i> 常规民用建筑扩建</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建自定义民用工程</button>
+            </div>
+            <div class="hoi4m-grid-3">
+                ${CIVILIAN_BUILDING_PRESETS.map((b, i) => `
+                    <div class="hoi4m-subcard hoi4m-mega-card">
+                        <strong>${escapeHtml(b.name)}</strong>
+                        <small class="hoi4m-muted">占民工 ${b.civFactories} ｜ 工期 ${b.totalDays} 天</small>
+                        <p class="hoi4m-muted" style="font-size:12px;margin:2px 0;">${escapeHtml(b.buff)}</p>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" data-start-civbuild="${i}">开工建设</button>
+                    </div>
+                `).join('')}
+            </div>
+        </section>
+
         <!-- 国家级超级工程立项 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
@@ -45,7 +63,6 @@ export function renderPage6Industry(container, app) {
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-ind-ai-mega">
                         <i class="fa-solid fa-wand-magic-sparkles"></i> AI 生成专属超级工程
                     </button>
-                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建普通民用工程</button>
                 </div>
             </div>
 
@@ -144,6 +161,24 @@ export function renderPage6Industry(container, app) {
             </div>
         </section>
     `;
+
+    container.querySelectorAll('[data-start-civbuild]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const b = deepClone(CIVILIAN_BUILDING_PRESETS[Number(btn.dataset.startCivbuild)]);
+            if (!b) return;
+            state.industry.civilianProjects.unshift({
+                id: uid('proj'),
+                ...b,
+                progressDays: 0,
+                status: 'active',
+                notes: '',
+            });
+            addHistoryLog(state, `开工常规民用建筑【${b.name}】（占用 ${b.civFactories} 民工）`, 'industry');
+            app.saveState({ immediate: true });
+            showToast(`已开工：${b.name}`, 'success');
+            renderPage6Industry(container, app);
+        });
+    });
 
     container.querySelector('#hoi4m-ind-ai-mega')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;

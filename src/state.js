@@ -4,6 +4,7 @@
 
 import {
     CABINET_ROLES,
+    DEFAULT_DECISIONS,
     DEFAULT_GLOBAL_SETTINGS,
     EXTENSION_ID,
     GLOBAL_SETTINGS_KEY,
@@ -62,6 +63,11 @@ export function createDefaultState() {
             politicalPower: 50,
             nationalSpirits: [], // [{ id, name, effect, type: 'pos'|'neg'|'mixed' }]
         },
+        laws: {
+            conscription: 'volunteer',
+            economyMob: 'civilian',
+            trade: 'export',
+        },
         economy: {
             gdp: '',
             gdpNote: '',
@@ -110,9 +116,13 @@ export function createDefaultState() {
             operations: [], // [{ id, target, type: 'steal_tech'|'recon'|'ideology'|'protect_vip'|'sabotage', spyCount, status, progressDays, totalDays, note }]
         },
         diplomacy: {
+            worldTension: 25, // 0 - 100
             allies: [], // [{ id, name, note }]
             rivals: [],
             atWar: [],
+            organizations: [], // [{ id, name, role, status, note }]
+            sanctions: [], // [{ id, target, direction: 'imposed'|'received', content, note }]
+            treaties: [], // [{ id, name, partners, type, note }]
         },
         issues: [], // [{ id, title, desc, severity: 'low'|'medium'|'high' }]
         cabinet: createEmptyCabinet(),
@@ -161,6 +171,18 @@ export function createDefaultState() {
             outposts: [], // [{ id, name, body, establishedDate, effect }]
             researchBonusPct: 0,
         },
+        specialProjects: {
+            breakthroughPoints: 10,
+            facilities: [],
+            // [{ id, name, type: 'nuclear'|'aero'|'land_sea'|'cyber_ai', status: 'planned'|'building'|'active', civFactories, totalDays, progressDays, scientistId, dailyBreakthrough }]
+            scientists: [],
+            // [{ id, name, field, positiveTrait, negativeTrait, speedBonusPct, riskBonusPct }]
+            projects: [],
+            // [{ id, name, facilityType, phase: 'theory'|'prototype'|'completed', breakthroughCost, totalDays, progressDays, riskLevel, status: 'available'|'active'|'completed', desc, effect, prototypeNote, deployedToArmaments: false }]
+        },
+        decisions: deepClone(DEFAULT_DECISIONS),
+        worldNews: [],
+        // [{ id, date, headline, source, subhead, body, reactions, category, pinned }]
         unlocks: {
             mio: { unlocked: true, forceUnlocked: false, reason: '' },
             nukes: { unlocked: true, forceUnlocked: false, reason: '' },

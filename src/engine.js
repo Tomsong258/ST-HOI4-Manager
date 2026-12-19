@@ -19,7 +19,11 @@ export function getFactoryUsage(state) {
         ? Math.max(0, toNumber(state.espionage.upgradeProgress.civFactories, 0))
         : 0;
 
-    const usedCiv = projectCiv + intelCiv;
+    const specialCiv = (state.specialProjects?.facilities || [])
+        .filter((f) => f.status === 'building')
+        .reduce((sum, f) => sum + Math.max(0, toNumber(f.civFactories, 0)), 0);
+
+    const usedCiv = projectCiv + intelCiv + specialCiv;
     const freeCiv = totalCiv - usedCiv;
 
     const usedMil = (state.industry?.militaryLines || [])
@@ -27,7 +31,7 @@ export function getFactoryUsage(state) {
         .reduce((sum, l) => sum + Math.max(0, toNumber(l.milFactories, 0)), 0);
     const freeMil = totalMil - usedMil;
 
-    return { totalCiv, projectCiv, intelCiv, usedCiv, freeCiv, totalMil, usedMil, freeMil };
+    return { totalCiv, projectCiv, intelCiv, specialCiv, usedCiv, freeCiv, totalMil, usedMil, freeMil };
 }
 
 export function getCurrentFocusNode(state) {
@@ -277,6 +281,15 @@ export function advanceDays(state, rawDays) {
         if (p.progressDays >= total) {
             p.progressDays = total;
             p.status = 'completed';
+            if (p.rewardCivDelta) {
+                state.economy.civilianFactories = Math.max(0, toNumber(state.economy.civilianFactories, 0) + toNumber(p.rewardCivDelta, 0));
+            }
+            if (p.rewardMilDelta) {
+                state.economy.militaryFactories = Math.max(0, toNumber(state.economy.militaryFactories, 0) + toNumber(p.rewardMilDelta, 0));
+            }
+            if (p.rewardStabilityDelta) {
+                state.overview.stability = clamp(toNumber(state.overview.stability, 50) + toNumber(p.rewardStabilityDelta, 0), 0, 100);
+            }
             if (p.buff) {
                 if (!Array.isArray(state.industry.completedBuffs)) state.industry.completedBuffs = [];
                 state.industry.completedBuffs.push(`${p.name}：${p.buff}`);
@@ -284,6 +297,64 @@ export function advanceDays(state, rawDays) {
             summary.completedProjects.push(p.name);
             summary.events.push(`工程竣工：【${p.name}】`);
             addHistoryLog(state, `${p.type === 'megaproject' ? '国家级超级工程' : '民用工程'}【${p.name}】竣工！`, 'industry');
+        }
+    }
+
+    // 5.5 Special Projects: experimental facilities, breakthrough points & 3-phase projects
+    const sp = state.specialProjects;
+    if (sp) {
+        let bpGain = 0;
+        for (const fac of (sp.facilities || [])) {
+            if (fac.status === 'building') {
+                fac.progressDays = toNumber(fac.progressDays, 0) + days;
+                if (fac.progressDays >= Math.max(1, toNumber(fac.totalDays, 120))) {
+                    fac.progressDays = fac.totalDays;
+                    fac.status = 'active';
+                    summary.events.push(`实验设施建成：【${fac.name}】`);
+                    addHistoryLog(state, `特殊计划实验设施【${fac.name}】建成投用！`, 'special');
+                }
+            } else if (fac.status === 'active') {
+                const sci = (sp.scientists || []).find((x) => x.id === fac.scientistId);
+                const sciBonus = sci ? (1 + toNumber(sci.speedBonusPct, 0) / 100) : 1;
+                bpGain += days * Math.max(0.1, toNumber(fac.dailyBreakthrough, 0.35)) * sciBonus;
+            }
+        }
+        if (bpGain > 0) {
+            sp.breakthroughPoints = Number((toNumber(sp.breakthroughPoints, 0) + bpGain).toFixed(1));
+        }
+        for (const proj of (sp.projects || [])) {
+            if (proj.status !== 'active') continue;
+            const fac = (sp.facilities || []).find((f) => f.type === proj.facilityType && f.status === 'active');
+            const sci = fac ? (sp.scientists || []).find((x) => x.id === fac.scientistId) : null;
+            const mult = sci ? Math.max(0.3, 1 + toNumber(sci.speedBonusPct, 0) / 100) : 1;
+            const prevPct = toNumber(proj.progressDays, 0) / Math.max(1, toNumber(proj.totalDays, 180));
+            proj.progressDays = toNumber(proj.progressDays, 0) + days * mult;
+            const nextPct = proj.progressDays / Math.max(1, toNumber(proj.totalDays, 180));
+            if (prevPct < 0.5 && nextPct >= 0.5 && proj.phase === 'theory') {
+                proj.phase = 'prototype';
+                summary.events.push(`特殊计划进入原型试制：【${proj.name}】`);
+                addHistoryLog(state, `特殊计划【${proj.name}】进入【原型试制】阶段！风险等级：${proj.riskLevel || '中'}（可由 AI 推演试车/泄密/事故等随机事件）`, 'special');
+                summary.alerts.push({
+                    type: 'warning',
+                    code: 'special_prototype',
+                    title: `特殊计划原型试制：${proj.name}`,
+                    message: `已进入高风险原型验证阶段（风险：${proj.riskLevel || '中'}），后续剧情可由 AI 推演试验结果或意外事件。`,
+                });
+            }
+            if (nextPct >= 1) {
+                proj.progressDays = proj.totalDays;
+                proj.phase = 'completed';
+                proj.status = 'completed';
+                summary.events.push(`特殊计划定型：【${proj.name}】`);
+                addHistoryLog(state, `特殊计划【${proj.name}】定型列装！效果：${proj.effect || '重大技术突破'}`, 'special');
+            }
+        }
+    }
+
+    // 5.6 Decision cooldowns
+    for (const dec of (state.decisions || [])) {
+        if (toNumber(dec.remainingCooldown, 0) > 0) {
+            dec.remainingCooldown = Math.max(0, Math.round(toNumber(dec.remainingCooldown, 0) - days));
         }
     }
 

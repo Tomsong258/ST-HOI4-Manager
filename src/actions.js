@@ -7,12 +7,15 @@ import { CABINET_ROLES } from './constants.js';
 import { advanceDays, applySocialRiftChange, recomputeFocusAvailability } from './engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
+    buildDecisionsPrompts,
     buildEquipmentPrompts,
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
     buildSpaceProgramPrompts,
+    buildSpecialProjectsPrompts,
     buildTurnUpdatePrompts,
+    buildWorldNewsPrompts,
     resolvePromptWithOverride,
 } from './prompts.js';
 import { addHistoryLog, createSnapshot, getSTContext, saveChatState } from './state.js';
@@ -703,4 +706,141 @@ export async function generateSpaceProgramFromAI(app) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return { rockets, probes, facilities, missions };
+}
+
+export async function generateSpecialProjectsFromAI(app) {
+    const state = app.state;
+    const defaults = buildSpecialProjectsPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.special, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const sp = state.specialProjects;
+    if (!Array.isArray(sp.scientists)) sp.scientists = [];
+    if (!Array.isArray(sp.projects)) sp.projects = [];
+
+    const validFields = new Set(['nuclear', 'aero', 'land_sea', 'cyber_ai']);
+    const addedSci = Array.isArray(parsed.scientists)
+        ? parsed.scientists.map((s, i) => ({
+            id: uid('sci'),
+            name: s.name || `首席科学家 ${i + 1}`,
+            field: validFields.has(s.field) ? s.field : 'nuclear',
+            positiveTrait: s.positiveTrait || '',
+            negativeTrait: s.negativeTrait || '',
+            speedBonusPct: toNumber(s.speedBonusPct, 10),
+            riskBonusPct: toNumber(s.riskBonusPct, 0),
+        }))
+        : [];
+    const addedProj = Array.isArray(parsed.projects)
+        ? parsed.projects.map((p, i) => ({
+            id: uid('spj'),
+            name: p.name || `特殊计划 ${i + 1}`,
+            facilityType: validFields.has(p.facilityType) ? p.facilityType : 'nuclear',
+            phase: 'theory',
+            breakthroughCost: Math.max(0, Math.round(toNumber(p.breakthroughCost, 20))),
+            totalDays: Math.max(30, Math.round(toNumber(p.totalDays, 240))),
+            progressDays: 0,
+            riskLevel: p.riskLevel || '中',
+            status: 'available',
+            desc: p.desc || '',
+            effect: p.effect || '',
+            prototypeNote: p.prototypeNote || '',
+            deployedToArmaments: false,
+        }))
+        : [];
+
+    if (!addedSci.length && !addedProj.length) throw new Error('AI 未返回有效的科学家或特殊计划');
+    sp.scientists.unshift(...addedSci);
+    sp.projects.unshift(...addedProj);
+    addHistoryLog(state, `AI 规划了 ${addedProj.length} 项特殊计划与 ${addedSci.length} 位首席科学家`, 'special');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return { scientists: addedSci, projects: addedProj };
+}
+
+export async function generateDecisionsFromAI(app) {
+    const state = app.state;
+    const defaults = buildDecisionsPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.decisions, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.decisions) ? parsed.decisions : [];
+    if (!list.length) throw new Error('AI 未返回有效的国家决议');
+
+    const validCats = new Set(['economy', 'industry', 'military', 'domestic', 'diplomacy']);
+    const added = list.map((d, i) => ({
+        id: uid('dec'),
+        category: validCats.has(d.category) ? d.category : 'domestic',
+        title: d.title || `专属决议 ${i + 1}`,
+        desc: d.desc || '',
+        ppCost: Math.max(0, Math.round(toNumber(d.ppCost, 50))),
+        cooldownDays: Math.max(0, Math.round(toNumber(d.cooldownDays, 90))),
+        remainingCooldown: 0,
+        effectText: d.effectText || '',
+        effects: d.effects || {},
+        custom: true,
+    }));
+
+    if (!Array.isArray(state.decisions)) state.decisions = [];
+    state.decisions.unshift(...added);
+    addHistoryLog(state, `AI 新增了 ${added.length} 项国家专属决议`, 'decision');
+    saveChatState(state, { immediate: true });
+    return added;
+}
+
+export async function generateWorldNewsFromAI(app) {
+    const state = app.state;
+    const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
+    const defaults = buildWorldNewsPrompts({ state, chatContextText });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.news, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+        CHAT: chatContextText,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    if (!parsed.headline) throw new Error('AI 未返回有效的新闻标题');
+
+    const article = {
+        id: uid('news'),
+        date: state.overview?.date || state.settings?.scenarioDate || '2026-01-01',
+        headline: parsed.headline,
+        source: parsed.source || '环球战略电讯',
+        subhead: parsed.subhead || '',
+        body: parsed.body || '',
+        reactions: parsed.reactions || '',
+        category: parsed.category || '综合',
+        pinned: false,
+    };
+    if (!Array.isArray(state.worldNews)) state.worldNews = [];
+    state.worldNews.unshift(article);
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return article;
 }

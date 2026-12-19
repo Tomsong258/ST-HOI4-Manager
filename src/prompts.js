@@ -468,6 +468,130 @@ GDP：${gdp}｜工业水平：${indLevel}｜DEFCON：${defcon}
     return { systemPrompt, userPrompt };
 }
 
+export function buildSpecialProjectsPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '未知';
+    const defcon = state.settings?.defconLevel || 5;
+
+    const systemPrompt = `你是《钢铁雄心4：诸神黄昏（Götterdämmerung）》风格的秘密科研与奇迹武器总规划师。
+请根据目标国家的剧本时代、工业水平与地缘需求，设计 2~3 位首席科学家与 4~6 项跨代际/改变战局的“特殊计划（Special Projects）”JSON。
+严格返回合法 JSON 对象，不要附加解释文字。
+- facilityType 只能取：nuclear | aero | land_sea | cyber_ai
+- riskLevel 只能取：低 | 中 | 高 | 极高
+- 若为二战/冷战剧本，可给出核裂变、弹道导弹、喷气飞翼、超重坦克、核潜艇等；若为现代/近未来剧本，可给出实用化可控核聚变、高能激光防空矩阵、量子破译超算、战略自主 AI、天基动能武器、高超音速核鱼雷等。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+工业水平：${indLevel}｜DEFCON：${defcon}
+
+请严格按以下 JSON 格式返回：
+{
+  "scientists": [
+    {
+      "name": "首席科学家姓名（贴合该国背景）",
+      "field": "nuclear|aero|land_sea|cyber_ai",
+      "positiveTrait": "正面特质，如 理论天才：突破效率 +20%",
+      "negativeTrait": "负面特质，如 激进派：原型事故风险上升",
+      "speedBonusPct": 15,
+      "riskBonusPct": 10
+    }
+  ],
+  "projects": [
+    {
+      "name": "特殊计划名称",
+      "facilityType": "nuclear|aero|land_sea|cyber_ai",
+      "breakthroughCost": 20,
+      "totalDays": 240,
+      "riskLevel": "高",
+      "desc": "技术构想与战略定位",
+      "effect": "定型列装后的重大加成或威慑效果",
+      "prototypeNote": "进入原型试制阶段时可能触发的事故/泄密/震动事件构想"
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildDecisionsPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
+    const rift = Math.round(state.focusTree?.socialRift || 0);
+
+    const systemPrompt = `你是《钢铁雄心4》国家决议（Decisions）设计师。
+请结合目标国家当前剧本时间、社会撕裂度与面临的国内问题，设计 4~5 条可供玩家花费政治点数（PP）立即执行的专属国家决议。
+严格返回合法 JSON 对象，不要附加解释文字。
+- category 只能取：economy | industry | military | domestic | diplomacy`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+社会撕裂度：${rift}%
+当前国内问题：${issues}
+
+请严格按以下 JSON 格式返回：
+{
+  "decisions": [
+    {
+      "category": "economy|industry|military|domestic|diplomacy",
+      "title": "决议标题",
+      "desc": "决议背景与执行内容",
+      "ppCost": 50,
+      "cooldownDays": 90,
+      "effectText": "执行效果简述",
+      "effects": {
+        "civilianFactoriesDelta": 0,
+        "militaryFactoriesDelta": 0,
+        "stabilityDelta": 3,
+        "warSupportDelta": 0,
+        "socialRiftDelta": -5,
+        "tensionDelta": 0,
+        "breakthroughDelta": 0,
+        "spiesDelta": 0,
+        "addLog": "执行后的简短历史日志"
+      }
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildWorldNewsPrompts({ state, chatContextText }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const defcon = DEFCON_LEVELS[state.settings?.defconLevel] || DEFCON_LEVELS[5];
+    const recentLogs = (state.historyLog || []).slice(0, 8).map((l) => `- [${l.date}] ${l.text}`).join('\n') || '- 暂无';
+
+    const systemPrompt = `你是《钢铁雄心4》风格的“全球新闻头条社”主编。
+请根据当前国家局势、近期历史日志与最新聊天记录，撰写 1 篇充满大战略历史沉浸感与新闻腔调的头版快讯（风格类似《纽约时报》/《新华社》/《路透社》战时号外）。
+严格返回合法 JSON 对象，不要附加解释文字。`;
+
+    const userPrompt = `当前焦点国家：${country}
+日期：${date}
+当前态势：${defcon.code} ${defcon.label}
+全球紧张度：${state.diplomacy?.worldTension ?? 25}%
+
+【近期国家事件日志】
+${recentLogs}
+
+【最新聊天片段】
+${chatContextText || '（暂无）'}
+
+请严格按以下 JSON 格式返回：
+{
+  "headline": "极具张力的头版大标题",
+  "source": "如 路透社 / 新华社 / 环球战略电讯",
+  "subhead": "一句话导语",
+  "body": "120~240 字新闻正文，结合上述真实进展",
+  "reactions": "各国/国际市场简要反应（1~2 句）",
+  "category": "综合|军事|外交|经济|科技|危机"
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
 /**
  * Resolve custom prompt overrides saved by the player (supports optional placeholders).
  */

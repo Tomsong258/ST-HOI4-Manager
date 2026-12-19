@@ -6,7 +6,17 @@ import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } fr
 import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays } from '../../engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
-import { buildFocusTreePrompts, buildEquipmentPrompts, buildInitCountryPrompts, buildMegaprojectsPrompts, buildSpaceProgramPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
+import {
+    buildDecisionsPrompts,
+    buildEquipmentPrompts,
+    buildFocusTreePrompts,
+    buildInitCountryPrompts,
+    buildMegaprojectsPrompts,
+    buildSpaceProgramPrompts,
+    buildSpecialProjectsPrompts,
+    buildTurnUpdatePrompts,
+    buildWorldNewsPrompts,
+} from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
 import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
 
@@ -124,6 +134,9 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
                     ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
                     ${renderPromptTab('space', '太空计划', state.customPrompts)}
+                    ${renderPromptTab('special', '特殊计划', state.customPrompts)}
+                    ${renderPromptTab('decisions', '国家决议', state.customPrompts)}
+                    ${renderPromptTab('news', '世界新闻', state.customPrompts)}
                 </div>
                 <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
                     <div class="hoi4m-card-head" style="margin-bottom:4px;">
@@ -197,6 +210,9 @@ export function renderPage2Settings(container, app) {
         if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
         if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
         if (tab === 'space') return buildSpaceProgramPrompts({ state });
+        if (tab === 'special') return buildSpecialProjectsPrompts({ state });
+        if (tab === 'decisions') return buildDecisionsPrompts({ state });
+        if (tab === 'news') return buildWorldNewsPrompts({ state, chatContextText });
         return buildInitCountryPrompts({
             countryName: s.countryName || '（未填写国家名）',
             scenarioDate: s.scenarioDate || '2026-01-01',

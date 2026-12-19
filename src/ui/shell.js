@@ -12,6 +12,9 @@ import { renderPage4Focus } from './pages/page4-focus.js';
 import { renderPage5Designer } from './pages/page5-designer.js';
 import { renderPage6Industry } from './pages/page6-industry.js';
 import { renderPage7Space } from './pages/page7-space.js';
+import { renderPage8Special } from './pages/page8-special.js';
+import { renderPage9Decisions } from './pages/page9-decisions.js';
+import { renderPage10News } from './pages/page10-news.js';
 
 const PAGES = [
     { id: 'api', label: '接口配置', icon: 'fa-plug', render: renderPage1Api },
@@ -21,6 +24,9 @@ const PAGES = [
     { id: 'designer', label: '装备设计', icon: 'fa-wrench', render: renderPage5Designer },
     { id: 'industry', label: '工业/工程', icon: 'fa-city', render: renderPage6Industry },
     { id: 'space', label: '太空计划', icon: 'fa-rocket', render: renderPage7Space },
+    { id: 'special', label: '特殊计划', icon: 'fa-atom', render: renderPage8Special },
+    { id: 'decisions', label: '国家决议', icon: 'fa-scroll', render: renderPage9Decisions },
+    { id: 'news', label: '世界新闻', icon: 'fa-newspaper', render: renderPage10News },
 ];
 
 export function createShell(app) {

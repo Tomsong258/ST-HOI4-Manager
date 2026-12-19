@@ -2,7 +2,15 @@
  * ST-HOI4-Manager - SillyTavern Chat Lorebook multi-entry Markdown sync
  */
 
-import { DEFCON_LEVELS, LOREBOOK_ENTRY_KEYS, LOREBOOK_ENTRY_PREFIX, SPACE_MILESTONE_DEFS } from './constants.js';
+import {
+    CONSCRIPTION_LAWS,
+    DEFCON_LEVELS,
+    ECONOMY_MOBILIZATION_LAWS,
+    LOREBOOK_ENTRY_KEYS,
+    LOREBOOK_ENTRY_PREFIX,
+    SPACE_MILESTONE_DEFS,
+    TRADE_LAWS,
+} from './constants.js';
 import { getFactoryUsage, getCurrentFocusNode } from './engine.js';
 import { getSTContext } from './state.js';
 
@@ -75,6 +83,15 @@ function buildLorebookSections(state) {
         : `当前未解锁（${state.space?.lockReason || '工业/科技水平不足'}）`;
 
     const logMd = (state.historyLog || []).slice(0, 10).map((l) => `- [${l.date}] ${l.text}`).join('\n') || '- 暂无';
+    const consLaw = CONSCRIPTION_LAWS.find((x) => x.key === state.laws?.conscription)?.label || '志愿兵制';
+    const econLaw = ECONOMY_MOBILIZATION_LAWS.find((x) => x.key === state.laws?.economyMob)?.label || '民用经济';
+    const tradeLaw = TRADE_LAWS.find((x) => x.key === state.laws?.trade)?.label || '出口导向';
+    const orgsMd = (state.diplomacy?.organizations || []).map((o) => `${o.name}(${o.role || '成员'})`).join('；') || '无';
+    const sancMd = (state.diplomacy?.sanctions || []).map((s) => `[${s.direction === 'imposed' ? '发起' : '被制裁'}]${s.target}:${s.content || ''}`).join('；') || '无';
+    const trtMd = (state.diplomacy?.treaties || []).map((t) => `${t.name}(${t.partners || ''})`).join('；') || '无';
+    const spFacMd = (state.specialProjects?.facilities || []).map((f) => `- ${f.name} [${f.status === 'active' ? '运行中' : f.status === 'building' ? `建设中 ${Math.round(f.progressDays || 0)}/${f.totalDays}天` : '规划'}]`).join('\n') || '- 无';
+    const spProjMd = (state.specialProjects?.projects || []).filter((p) => p.status !== 'available').map((p) => `- **${p.name}** [${p.phase === 'completed' ? '已定型' : p.phase === 'prototype' ? '原型试制(请AI视情推演试验/事故/泄密事件!)' : '理论立项'}]：${p.effect || p.desc || ''}`).join('\n') || '- 无';
+    const newsMd = (state.worldNews || []).slice(0, 3).map((n) => `- [${n.date}]《${n.headline}》(${n.source})`).join('\n') || '- 暂无';
 
     return [
         {
@@ -89,7 +106,7 @@ function buildLorebookSections(state) {
             keys: [ov.countryName || '国家', '总览', '外交', '盟友', '政体', '领导人'],
             constant: true,
             order: 91,
-            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n\n## 核心国家精神\n${spirits}\n\n## 外交状态\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}`,
+            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n- 现行法令：征兵【${consLaw}】｜经济动员【${econLaw}】｜贸易【${tradeLaw}】\n- 全球紧张度：${state.diplomacy?.worldTension ?? 25}%\n\n## 核心国家精神\n${spirits}\n\n## 外交状态、国际组织与条约\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}\n- 国际组织：${orgsMd}\n- 制裁与禁运：${sancMd}\n- 外交条约/军贸：${trtMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.economy,
@@ -110,7 +127,7 @@ function buildLorebookSections(state) {
             keys: ['科研', '科技', '研发', '间谍', '情报', '渗透', '特工', '内阁', '部长', '总理', '会议', '军工巨头', 'CIO', 'CIA', '摩萨德', '国安'],
             constant: allConstant,
             order: 94,
-            content: `# 科研、情报与内阁巨头\n## 科研项目（科研槽 ${state.research?.totalSlots || 0}｜总科研加成 +${(state.research?.speedBonusPct || 0) + (state.space?.researchBonusPct || 0)}%）\n${activeTech}\n- 已掌握代表科技：${doneTech}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${state.espionage?.agencyLevel || 1}｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
+            content: `# 科研、情报、特殊计划与内阁巨头\n## 科研项目（科研槽 ${state.research?.totalSlots || 0}｜总科研加成 +${(state.research?.speedBonusPct || 0) + (state.space?.researchBonusPct || 0)}%）\n${activeTech}\n- 已掌握代表科技：${doneTech}\n\n## 特殊计划 (Special Projects｜突破点 ${state.specialProjects?.breakthroughPoints ?? 0})\n${spFacMd}\n${spProjMd}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${state.espionage?.agencyLevel || 1}｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.focus,
@@ -124,7 +141,7 @@ function buildLorebookSections(state) {
             keys: ['太空', '航天', '火箭', '探测器', '卫星', '发射', '轨道', '月球', '火星', '前哨站', '历史', '事件'],
             constant: allConstant,
             order: 96,
-            content: `# 太空计划与历史日志\n${spaceMd}\n\n## 近期历史事件日志\n${logMd}`,
+            content: `# 太空计划、全球头条与历史日志\n${spaceMd}\n\n## 最新全球新闻头条\n${newsMd}\n\n## 近期历史事件日志\n${logMd}`,
         },
     ];
 }

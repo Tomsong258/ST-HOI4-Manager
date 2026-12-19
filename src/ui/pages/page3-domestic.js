@@ -4,12 +4,28 @@
  * 6. Active Focus  7. Diplomacy  8. Domestic Issues  9. Cabinet (6)  10. MIO Talent Trees
  */
 
-import { ECONOMY_STATES, EQUIPMENT_LEVELS, INDUSTRIAL_LEVELS, TRAINING_LEVELS } from '../../constants.js';
+import {
+    CONSCRIPTION_LAWS,
+    ECONOMY_MOBILIZATION_LAWS,
+    ECONOMY_STATES,
+    EQUIPMENT_LEVELS,
+    INDUSTRIAL_LEVELS,
+    TRADE_LAWS,
+    TRAINING_LEVELS,
+} from '../../constants.js';
 import { getCurrentFocusNode, getFactoryUsage, getTotalResearchSpeedBonus } from '../../engine.js';
-import { escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
+import { addHistoryLog } from '../../state.js';
+import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
 export function renderPage3Domestic(container, app) {
     const state = app.state;
+    if (!state.laws) state.laws = { conscription: 'volunteer', economyMob: 'civilian', trade: 'export' };
+    if (!Array.isArray(state.diplomacy.organizations)) state.diplomacy.organizations = [];
+    if (!Array.isArray(state.diplomacy.sanctions)) state.diplomacy.sanctions = [];
+    if (!Array.isArray(state.diplomacy.treaties)) state.diplomacy.treaties = [];
+    const curEconLaw = ECONOMY_MOBILIZATION_LAWS.find((x) => x.key === state.laws.economyMob) || ECONOMY_MOBILIZATION_LAWS[0];
+    const curConsLaw = CONSCRIPTION_LAWS.find((x) => x.key === state.laws.conscription) || CONSCRIPTION_LAWS[0];
+    const curTradeLaw = TRADE_LAWS.find((x) => x.key === state.laws.trade) || TRADE_LAWS[1];
     const ov = state.overview;
     const ec = state.economy;
     const usage = getFactoryUsage(state);
@@ -61,6 +77,36 @@ export function renderPage3Domestic(container, app) {
                             <button type="button" class="hoi4m-icon-btn" data-del="spirits" data-idx="${i}">✕</button>
                         </div>
                     `).join('') || '<p class="hoi4m-muted">暂无国家精神</p>'}
+                </div>
+            </div>
+
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong><i class="fa-solid fa-gavel"></i> 现行国家法令（征兵 / 经济动员 / 贸易）</strong>
+                    ${curEconLaw.convertRatio > 0 ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-law-convert-civ">执行法令：转 ${Math.max(1, Math.round(toNumber(ec.civilianFactories, 0) * curEconLaw.convertRatio))} 座民工为军工</button>` : ''}
+                </div>
+                <div class="hoi4m-grid-3">
+                    <div class="hoi4m-field">
+                        <label>征兵法案</label>
+                        <select class="hoi4m-select" data-bind="laws.conscription">
+                            ${CONSCRIPTION_LAWS.map((l) => `<option value="${l.key}" ${state.laws.conscription === l.key ? 'selected' : ''}>${l.label}</option>`).join('')}
+                        </select>
+                        <small class="hoi4m-muted">${escapeHtml(curConsLaw.desc)}</small>
+                    </div>
+                    <div class="hoi4m-field">
+                        <label>经济动员法案</label>
+                        <select class="hoi4m-select" data-bind="laws.economyMob">
+                            ${ECONOMY_MOBILIZATION_LAWS.map((l) => `<option value="${l.key}" ${state.laws.economyMob === l.key ? 'selected' : ''}>${l.label}${l.convertRatio > 0 ? `（可转化 ${Math.round(l.convertRatio * 100)}%）` : ''}</option>`).join('')}
+                        </select>
+                        <small class="hoi4m-muted">${escapeHtml(curEconLaw.desc)}</small>
+                    </div>
+                    <div class="hoi4m-field">
+                        <label>贸易法案</label>
+                        <select class="hoi4m-select" data-bind="laws.trade">
+                            ${TRADE_LAWS.map((l) => `<option value="${l.key}" ${state.laws.trade === l.key ? 'selected' : ''}>${l.label}</option>`).join('')}
+                        </select>
+                        <small class="hoi4m-muted">${escapeHtml(curTradeLaw.desc)}</small>
+                    </div>
                 </div>
             </div>
         </section>
@@ -257,10 +303,69 @@ export function renderPage3Domestic(container, app) {
             </section>
 
             <section class="hoi4m-card">
-                <h3><i class="fa-solid fa-handshake"></i> 7. 外交状态</h3>
+                <div class="hoi4m-card-head">
+                    <h3><i class="fa-solid fa-handshake"></i> 7. 外交状态、国际组织与条约</h3>
+                    <label class="hoi4m-inline-label">全球紧张度 <strong>${clamp(state.diplomacy.worldTension ?? 25, 0, 100)}%</strong>
+                        <input type="range" min="0" max="100" data-bind="diplomacy.worldTension" data-num="1" value="${escapeHtml(state.diplomacy.worldTension ?? 25)}" style="width:110px;" />
+                    </label>
+                </div>
                 ${renderDipGroup('当前盟友', 'allies', state.diplomacy.allies)}
                 ${renderDipGroup('竞争对手', 'rivals', state.diplomacy.rivals)}
                 ${renderDipGroup('交战国', 'atWar', state.diplomacy.atWar)}
+
+                <div class="hoi4m-sub-section" style="margin-top:8px;">
+                    <div class="hoi4m-card-head">
+                        <strong>国际组织成员资格</strong>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-org">+ 添加组织</button>
+                    </div>
+                    <div class="hoi4m-list">
+                        ${state.diplomacy.organizations.map((o, i) => `
+                            <div class="hoi4m-row-item">
+                                <input class="hoi4m-input hoi4m-w-sm" data-arr="orgs" data-idx="${i}" data-k="name" value="${escapeHtml(o.name)}" placeholder="如 联合国/北约/金砖" />
+                                <input class="hoi4m-input hoi4m-w-xs" data-arr="orgs" data-idx="${i}" data-k="role" value="${escapeHtml(o.role || '')}" placeholder="身份/席位" />
+                                <input class="hoi4m-input hoi4m-flex-1" data-arr="orgs" data-idx="${i}" data-k="note" value="${escapeHtml(o.note || '')}" placeholder="备注" />
+                                <button type="button" class="hoi4m-icon-btn" data-del="orgs" data-idx="${i}">✕</button>
+                            </div>
+                        `).join('') || '<span class="hoi4m-muted">无</span>'}
+                    </div>
+                </div>
+
+                <div class="hoi4m-sub-section" style="margin-top:8px;">
+                    <div class="hoi4m-card-head">
+                        <strong>制裁与禁运清单</strong>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-sanc">+ 添加制裁</button>
+                    </div>
+                    <div class="hoi4m-list">
+                        ${state.diplomacy.sanctions.map((sc, i) => `
+                            <div class="hoi4m-row-item">
+                                <select class="hoi4m-select hoi4m-w-xs" data-arr="sanctions" data-idx="${i}" data-k="direction">
+                                    <option value="imposed" ${sc.direction === 'imposed' ? 'selected' : ''}>本国发起</option>
+                                    <option value="received" ${sc.direction === 'received' ? 'selected' : ''}>本国遭受</option>
+                                </select>
+                                <input class="hoi4m-input hoi4m-w-sm" data-arr="sanctions" data-idx="${i}" data-k="target" value="${escapeHtml(sc.target)}" placeholder="对象国家" />
+                                <input class="hoi4m-input hoi4m-flex-1" data-arr="sanctions" data-idx="${i}" data-k="content" value="${escapeHtml(sc.content || '')}" placeholder="制裁内容（芯片/能源/金融）" />
+                                <button type="button" class="hoi4m-icon-btn" data-del="sanctions" data-idx="${i}">✕</button>
+                            </div>
+                        `).join('') || '<span class="hoi4m-muted">无</span>'}
+                    </div>
+                </div>
+
+                <div class="hoi4m-sub-section" style="margin-top:8px;">
+                    <div class="hoi4m-card-head">
+                        <strong>外交条约 / 军火贸易 / 租借法案</strong>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-treaty">+ 添加条约</button>
+                    </div>
+                    <div class="hoi4m-list">
+                        ${state.diplomacy.treaties.map((tr, i) => `
+                            <div class="hoi4m-row-item">
+                                <input class="hoi4m-input hoi4m-w-sm" data-arr="treaties" data-idx="${i}" data-k="name" value="${escapeHtml(tr.name)}" placeholder="条约名" />
+                                <input class="hoi4m-input hoi4m-w-sm" data-arr="treaties" data-idx="${i}" data-k="partners" value="${escapeHtml(tr.partners || '')}" placeholder="缔约国" />
+                                <input class="hoi4m-input hoi4m-flex-1" data-arr="treaties" data-idx="${i}" data-k="note" value="${escapeHtml(tr.note || '')}" placeholder="条款说明" />
+                                <button type="button" class="hoi4m-icon-btn" data-del="treaties" data-idx="${i}">✕</button>
+                            </div>
+                        `).join('') || '<span class="hoi4m-muted">无</span>'}
+                    </div>
+                </div>
             </section>
         </div>
 
@@ -357,7 +462,7 @@ export function renderPage3Domestic(container, app) {
             else obj[key] = el.value;
             app.saveState();
             app.refreshHeader();
-            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned') {
+            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind.startsWith('laws.') || el.dataset.bind === 'diplomacy.worldTension') {
                 renderPage3Domestic(container, app);
             }
         });
@@ -375,6 +480,9 @@ export function renderPage3Domestic(container, app) {
         allies: state.diplomacy.allies,
         rivals: state.diplomacy.rivals,
         atWar: state.diplomacy.atWar,
+        orgs: state.diplomacy.organizations,
+        sanctions: state.diplomacy.sanctions,
+        treaties: state.diplomacy.treaties,
     };
 
     container.querySelectorAll('[data-arr]').forEach((el) => {
@@ -404,6 +512,9 @@ export function renderPage3Domestic(container, app) {
         ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
         ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', type: '偷取科技', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
         ['#hoi4m-add-issue', () => state.issues.push({ id: uid('iss'), title: '新国内问题', desc: '', severity: 'medium' })],
+        ['#hoi4m-add-org', () => state.diplomacy.organizations.push({ id: uid('org'), name: '新国际组织', role: '成员国', status: 'active', note: '' })],
+        ['#hoi4m-add-sanc', () => state.diplomacy.sanctions.push({ id: uid('sanc'), direction: 'imposed', target: '目标国', content: '', note: '' })],
+        ['#hoi4m-add-treaty', () => state.diplomacy.treaties.push({ id: uid('trt'), name: '新条约/军贸协议', partners: '', type: '条约', note: '' })],
         ['#hoi4m-add-mio', () => state.mios.push({
             id: uid('mio'),
             name: '新军工巨头',
@@ -434,6 +545,21 @@ export function renderPage3Domestic(container, app) {
             app.saveState();
             renderPage3Domestic(container, app);
         });
+    });
+
+    container.querySelector('#hoi4m-law-convert-civ')?.addEventListener('click', () => {
+        const cur = Math.max(0, toNumber(ec.civilianFactories, 0));
+        const amount = Math.max(1, Math.min(cur, Math.round(cur * curEconLaw.convertRatio)));
+        if (cur <= 0) {
+            showToast('没有可转化的民用工厂', 'warning');
+            return;
+        }
+        ec.civilianFactories = cur - amount;
+        ec.militaryFactories = toNumber(ec.militaryFactories, 0) + amount;
+        addHistoryLog(state, `依据【${curEconLaw.label}】将 ${amount} 座民用工厂军事化转为军用工厂。`, 'industry');
+        app.saveState({ immediate: true });
+        showToast(`已转化 ${amount} 座民工 → 军工！`, 'success');
+        renderPage3Domestic(container, app);
     });
 
     container.querySelector('#hoi4m-intel-upgrade')?.addEventListener('click', () => {

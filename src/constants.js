@@ -324,3 +324,176 @@ export const SPACE_DEMO_PRESET = {
     ],
     milestones: ['satellite', 'crewed_orbit', 'eva', 'space_station', 'constellation', 'lunar_sample', 'mars_landing'],
 };
+
+export const CONSCRIPTION_LAWS = [
+    { key: 'volunteer', label: '志愿兵制', desc: '适龄兵源充足，工业与稳定度无惩罚' },
+    { key: 'limited', label: '有限征兵', desc: '扩大募兵范围，轻微增加国防开支' },
+    { key: 'extensive', label: '广泛征兵', desc: '征召大批适龄青年，轻微拖慢民工效率' },
+    { key: 'service', label: '全民服役', desc: '战时扩大兵员池，工业产出受一定影响' },
+    { key: 'scraping', label: '刮地皮', desc: '极限动员，社会疲惫与经济大幅承压' },
+];
+
+export const ECONOMY_MOBILIZATION_LAWS = [
+    { key: 'civilian', label: '民用经济', convertRatio: 0, desc: '民生优先，民工建设正常，军工转换受限' },
+    { key: 'early', label: '早期动员', convertRatio: 0.05, desc: '国防订单增加，可小规模将民工转为军工' },
+    { key: 'partial', label: '部分动员', convertRatio: 0.12, desc: '关键产业进入战备排产，军工产能提升' },
+    { key: 'war', label: '战时经济', convertRatio: 0.25, desc: '国家优先保障军工，可快速军事化大批民工' },
+    { key: 'total', label: '总动员', convertRatio: 0.4, desc: '全部经济体为战争服务，社会稳定承压' },
+];
+
+export const TRADE_LAWS = [
+    { key: 'free', label: '自由贸易', desc: '出口红利最大化，科研速度 +5%，资源留存较少' },
+    { key: 'export', label: '出口导向', desc: '兼顾外汇与产能，科研速度 +3%' },
+    { key: 'limited', label: '有限出口', desc: '优先满足本国军工与基建原料需求' },
+    { key: 'closed', label: '封闭经济', desc: '战时内循环，防止技术/资源外流，但科研速度 -3%' },
+];
+
+export const CIVILIAN_BUILDING_PRESETS = [
+    {
+        name: '扩建民用工厂集群',
+        type: 'civilian',
+        civFactories: 15,
+        ppCost: 0,
+        totalDays: 120,
+        buff: '竣工后可用民用工厂 +10',
+        rewardCivDelta: 10,
+    },
+    {
+        name: '新建军用兵工厂园区',
+        type: 'civilian',
+        civFactories: 20,
+        ppCost: 0,
+        totalDays: 150,
+        buff: '竣工后可用军用工厂 +10',
+        rewardMilDelta: 10,
+    },
+    {
+        name: '国家级交通与电网升级',
+        type: 'civilian',
+        civFactories: 18,
+        ppCost: 0,
+        totalDays: 140,
+        buff: '基础设施升级：全国物流效率 +15%，工业产能提升',
+    },
+    {
+        name: '防空反导雷达网',
+        type: 'civilian',
+        civFactories: 12,
+        ppCost: 0,
+        totalDays: 110,
+        buff: '本土战略防空拦截率提升，降低空袭与导弹打击损失',
+    },
+    {
+        name: '战略资源勘探与开采',
+        type: 'civilian',
+        civFactories: 14,
+        ppCost: 0,
+        totalDays: 130,
+        buff: '稀土/能源/矿产自给率提高，缓解制裁与供应链压力',
+    },
+    {
+        name: '民生住房与医疗中心',
+        type: 'civilian',
+        civFactories: 10,
+        ppCost: 0,
+        totalDays: 100,
+        buff: '竣工后稳定度 +3%，缓解民众不满',
+        rewardStabilityDelta: 3,
+    },
+];
+
+export const SPECIAL_FACILITY_TYPES = [
+    { key: 'nuclear', label: '核物理 / 能源实验室', icon: 'fa-atom', defaultName: '国家核物理与能源实验室' },
+    { key: 'aero', label: '空气动力 / 航天试验场', icon: 'fa-plane-up', defaultName: '高超音速与空天试验基地' },
+    { key: 'land_sea', label: '陆海战实验基地', icon: 'fa-crosshairs', defaultName: '先进陆海战武器实验中心' },
+    { key: 'cyber_ai', label: '赛博与 AI 超算中心', icon: 'fa-brain', defaultName: '国家级战略 AI 与量子超算中心' },
+];
+
+export const SPECIAL_PROJECT_PHASES = [
+    { key: 'theory', label: '阶段 1：理论立项' },
+    { key: 'prototype', label: '阶段 2：原型试制' },
+    { key: 'completed', label: '阶段 3：定型列装' },
+];
+
+export const DECISION_CATEGORIES = [
+    { key: 'economy', label: '经济与资源', icon: 'fa-coins' },
+    { key: 'industry', label: '工业与动员', icon: 'fa-industry' },
+    { key: 'military', label: '军事与备战', icon: 'fa-shield-halved' },
+    { key: 'domestic', label: '内政与稳定', icon: 'fa-scale-balanced' },
+    { key: 'diplomacy', label: '外交与暗战', icon: 'fa-globe' },
+];
+
+export const DEFAULT_DECISIONS = [
+    {
+        id: 'dec_get_civ', category: 'industry', title: '紧急扩建国家民用产能',
+        desc: '动用财政资金与地方指标，迅速扩建一批民用工厂投入生产。',
+        ppCost: 50, cooldownDays: 90, remainingCooldown: 0, effectText: '可用民用工厂 +15',
+        effects: { civilianFactoriesDelta: 15 },
+    },
+    {
+        id: 'dec_militarize', category: 'industry', title: '战时民工军事化转换',
+        desc: '依法将部分民用制造线紧急转产为军工生产线，迅速提升军备产量。',
+        ppCost: 40, cooldownDays: 60, remainingCooldown: 0, effectText: '民工 -20，军工 +20',
+        effects: { civilianFactoriesDelta: -20, militaryFactoriesDelta: 20 },
+    },
+    {
+        id: 'dec_resources', category: 'economy', title: '开发国内战略资源',
+        desc: '加大稀土、锂矿、油气与粮食主产区勘探投入，提高战略自给率。',
+        ppCost: 45, cooldownDays: 120, remainingCooldown: 0, effectText: '新增国内增益精神，稳定度 +2%',
+        effects: { stabilityDelta: 2, addSpirit: { name: '战略资源扩产', effect: '资源自给率与工业韧性提升', type: 'pos' } },
+    },
+    {
+        id: 'dec_monetary', category: 'economy', title: '优化货币与财政政策',
+        desc: '央行精准降息/定向信贷叠加财政纾困，稳住汇率并刺激实体投资。',
+        ppCost: 60, cooldownDays: 120, remainingCooldown: 0, effectText: '稳定度 +4%，经济状态向好',
+        effects: { stabilityDelta: 4, addLog: '推行货币与财政优化方案，市场信心显著回暖。' },
+    },
+    {
+        id: 'dec_war_bonds', category: 'economy', title: '发行国家级建设/国防债券',
+        desc: '向国内民众与主权基金筹集资金，支撑重大工程与军费开支。',
+        ppCost: 35, cooldownDays: 90, remainingCooldown: 0, effectText: '民工 +8，稳定度 -1%',
+        effects: { civilianFactoriesDelta: 8, stabilityDelta: -1 },
+    },
+    {
+        id: 'dec_mobilize', category: 'military', title: '动员预备役与战备拉练',
+        desc: '组织大规模全军联合战备拉练，迅速提升战争支持度与战备意识。',
+        ppCost: 50, cooldownDays: 90, remainingCooldown: 0, effectText: '战争支持度 +8%，全球紧张度 +3%',
+        effects: { warSupportDelta: 8, tensionDelta: 3 },
+    },
+    {
+        id: 'dec_special_fund', category: 'military', title: '拨付特殊计划专项经费',
+        desc: '绕过常规审批为实验设施注入经费与科研人才，加快奇迹武器突破。',
+        ppCost: 65, cooldownDays: 60, remainingCooldown: 0, effectText: '突破点数 +25',
+        effects: { breakthroughDelta: 25 },
+    },
+    {
+        id: 'dec_propaganda', category: 'domestic', title: '国家级舆论宣传攻势',
+        desc: '通过主流媒体与文化动员凝聚社会共识，安抚动荡情绪。',
+        ppCost: 40, cooldownDays: 60, remainingCooldown: 0, effectText: '稳定度 +5%，社会撕裂度 -6%',
+        effects: { stabilityDelta: 5, socialRiftDelta: -6 },
+    },
+    {
+        id: 'dec_crackdown', category: 'domestic', title: '强力维稳与镇压骚乱',
+        desc: '动用强力执法力量弹压罢工、抗命与极端反对派活动，短期止损但有代价。',
+        ppCost: 55, cooldownDays: 75, remainingCooldown: 0, effectText: '社会撕裂度 -15%，稳定度 -2%',
+        effects: { socialRiftDelta: -15, stabilityDelta: -2 },
+    },
+    {
+        id: 'dec_anticorrupt', category: 'domestic', title: '反腐整风与行政提效',
+        desc: '清查军政采购与财政贪腐，改善基层治理并恢复民众信任。',
+        ppCost: 70, cooldownDays: 150, remainingCooldown: 0, effectText: '稳定度 +6%，撕裂度 -5%，民工 +5',
+        effects: { stabilityDelta: 6, socialRiftDelta: -5, civilianFactoriesDelta: 5 },
+    },
+    {
+        id: 'dec_intel_boost', category: 'diplomacy', title: '扩充情报机构暗战预算',
+        desc: '增拨秘密经费用于境外线人网络与反渗透保护。',
+        ppCost: 50, cooldownDays: 150, remainingCooldown: 0, effectText: '可用间谍 +1',
+        effects: { spiesDelta: 1 },
+    },
+    {
+        id: 'dec_diplomatic_tour', category: 'diplomacy', title: '元首外交与缓和倡议',
+        desc: '展开多边峰会与经贸互访，尝试缓解外部围堵与国际紧张局势。',
+        ppCost: 45, cooldownDays: 90, remainingCooldown: 0, effectText: '全球紧张度 -6%，稳定度 +2%',
+        effects: { tensionDelta: -6, stabilityDelta: 2 },
+    },
+];
