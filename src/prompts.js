@@ -658,9 +658,10 @@ export function buildAcquisitionsPrompts({ state }) {
     const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '暂无';
     const anomaly = Boolean(state.acquisitions?.anomalyEnabled);
     const currency = state.acquisitions?.currencyName || '亿日元';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
 
     const systemPrompt = `你是大战略全球资本、情报与组织收购顾问。
-请根据当前国家、剧本时间、盟友与竞争对手，生成 **15 家** 贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
+请根据当前国家、剧本时间、盟友、竞争对手与玩家补充背景要求，生成 **15 家** 贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
 严格返回合法 JSON 对象，不要附加解释文字。
 - type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}
 - origin 只能取：domestic（本国资产）| ally（盟友国资产）| neutral（中立国资产）| rival（竞争国资产）| overlord（宗主国资产）
@@ -673,7 +674,7 @@ export function buildAcquisitionsPrompts({ state }) {
 盟友：${allies}
 竞争对手：${rivals}
 世界是否存在异常/灵能现象：${anomaly ? '是（必须包含 anomaly 异常收容与控制机构）' : '否'}
-
+${extraPrompt ? `玩家补充背景要求：${extraPrompt}\n` : ''}
 严格按以下 JSON 格式返回：
 {
   "market": [
