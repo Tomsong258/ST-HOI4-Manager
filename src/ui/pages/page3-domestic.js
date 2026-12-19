@@ -9,11 +9,19 @@ import {
     ECONOMY_MOBILIZATION_LAWS,
     ECONOMY_STATES,
     EQUIPMENT_LEVELS,
+    ESPIONAGE_OPERATION_TYPES,
     INDUSTRIAL_LEVELS,
     TRADE_LAWS,
     TRAINING_LEVELS,
 } from '../../constants.js';
-import { getCurrentFocusNode, getFactoryUsage, getTotalResearchSpeedBonus, syncDefconWithTension } from '../../engine.js';
+import {
+    estimateEspionageSuccessPct,
+    getAgencyTier,
+    getCurrentFocusNode,
+    getFactoryUsage,
+    getTotalResearchSpeedBonus,
+    syncDefconWithTension,
+} from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
 import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
@@ -33,6 +41,13 @@ export function renderPage3Domestic(container, app) {
     const resBonus = getTotalResearchSpeedBonus(state);
     const nukesLocked = state.unlocks?.nukes && !state.unlocks.nukes.unlocked && !state.unlocks.nukes.forceUnlocked;
     const mioLocked = state.unlocks?.mio && !state.unlocks.mio.unlocked && !state.unlocks.mio.forceUnlocked;
+
+    const curAgencyTier = getAgencyTier(state.espionage?.agencyLevel || 1);
+    const isMaxAgency = curAgencyTier.level >= 5;
+    const nextAgencyTier = isMaxAgency ? null : getAgencyTier(curAgencyTier.level + 1);
+    const upEsp = state.espionage.upgradeProgress || {};
+    const upPct = upEsp.active ? Math.min(100, Math.round((toNumber(upEsp.progressDays) / Math.max(1, toNumber(upEsp.totalDays, 60))) * 100)) : 0;
+    const unlockedOpLabels = ESPIONAGE_OPERATION_TYPES.filter((t) => t.minLevel <= curAgencyTier.level).map((t) => t.key).join('、');
 
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
@@ -251,41 +266,70 @@ export function renderPage3Domestic(container, app) {
         <!-- 5. 间谍项目 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-user-secret"></i> 5. 间谍与情报机构</h3>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-intel-upgrade" ${state.espionage.upgradeProgress?.active ? 'disabled' : ''}>
-                    ${state.espionage.upgradeProgress?.active
-                        ? `升级中 (${Math.round(state.espionage.upgradeProgress.progressDays)}/${state.espionage.upgradeProgress.totalDays} 天)`
-                        : '花费民工升级情报机构 (+1 间谍)'}
-                </button>
+                <h3><i class="fa-solid fa-user-secret"></i> 5. 间谍与情报机构 <span class="hoi4m-badge hoi4m-badge-accent">Lv.${curAgencyTier.level} · ${curAgencyTier.title}</span></h3>
+                <div class="hoi4m-inline-group">
+                    ${upEsp.active ? `
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-intel-cancel">
+                            <i class="fa-solid fa-rotate-left"></i> 取消升级（释放 ${upEsp.civFactories || 10} 民工）
+                        </button>
+                    ` : isMaxAgency ? `
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-ok" disabled>已达最高等级 Lv.5</button>
+                    ` : `
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-intel-upgrade">
+                            升级至 Lv.${nextAgencyTier.level}（10 民工 / 60 天 / +1 间谍）
+                        </button>
+                    `}
+                </div>
+            </div>
+            <div class="hoi4m-subcard" style="margin-bottom:10px;">
+                <div class="hoi4m-flex-between" style="align-items:center;">
+                    <span>基础成功率：<strong>${curAgencyTier.baseSuccessPct}%</strong> ｜ 已解锁任务：<strong>${escapeHtml(unlockedOpLabels)}</strong></span>
+                    <small class="hoi4m-muted">等级差修正：每高/低 1 级 ±12% 成功率（1 级小国难抗衡 5 级大国）</small>
+                </div>
+                <small class="hoi4m-muted">${escapeHtml(curAgencyTier.desc)}${nextAgencyTier ? `｜下一级 Lv.${nextAgencyTier.level}「${nextAgencyTier.title}」基础成功率 ${nextAgencyTier.baseSuccessPct}%` : ''}</small>
+                ${upEsp.active ? `
+                    <div style="margin-top:4px;">
+                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${upPct}%"></div></div>
+                        <small class="hoi4m-muted">升级进度：${Math.round(upEsp.progressDays || 0)} / ${upEsp.totalDays || 60} 天（${upPct}%）→ 目标 Lv.${upEsp.targetLevel}</small>
+                    </div>
+                ` : ''}
             </div>
             <div class="hoi4m-grid-4">
                 <div class="hoi4m-field"><label>情报机构名称</label><input class="hoi4m-input" data-bind="espionage.agencyName" value="${escapeHtml(state.espionage.agencyName)}" placeholder="如 CIA / 摩萨德 / 国安部" /></div>
-                <div class="hoi4m-field"><label>机构等级</label><input type="number" min="1" max="5" class="hoi4m-input" data-bind="espionage.agencyLevel" data-num="1" value="${escapeHtml(state.espionage.agencyLevel)}" /></div>
+                <div class="hoi4m-field"><label>机构等级（1–5 级）</label><input type="number" min="1" max="5" class="hoi4m-input" data-bind="espionage.agencyLevel" data-num="1" value="${escapeHtml(curAgencyTier.level)}" /></div>
                 <div class="hoi4m-field"><label>可用间谍数量</label><input type="number" min="0" class="hoi4m-input" data-bind="espionage.availableSpies" data-num="1" value="${escapeHtml(state.espionage.availableSpies)}" /></div>
                 <div class="hoi4m-field"><label>工作重心</label><input class="hoi4m-input" data-bind="espionage.focus" value="${escapeHtml(state.espionage.focus)}" /></div>
                 <div class="hoi4m-field hoi4m-span-4"><label>敌国对本国的渗透/行动</label><input class="hoi4m-input" data-bind="espionage.enemyActions" value="${escapeHtml(state.espionage.enemyActions)}" /></div>
             </div>
             <div class="hoi4m-sub-section">
                 <div class="hoi4m-card-head">
-                    <strong>外派间谍行动</strong>
+                    <strong>外派间谍行动（按机构等级解锁任务与预估成功率）</strong>
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-op">+ 派遣行动</button>
                 </div>
                 <div class="hoi4m-list">
-                    ${(state.espionage.operations || []).map((o, i) => `
+                    ${(state.espionage.operations || []).map((o, i) => {
+                        const tgtLv = clamp(Math.round(toNumber(o.targetLevel, 3)), 1, 5);
+                        const estPct = estimateEspionageSuccessPct(curAgencyTier.level, tgtLv);
+                        const knownKeys = ESPIONAGE_OPERATION_TYPES.map((t) => t.key);
+                        return `
                         <div class="hoi4m-row-item">
                             <input class="hoi4m-input hoi4m-w-sm" data-arr="ops" data-idx="${i}" data-k="target" value="${escapeHtml(o.target)}" placeholder="目标国家/本国" />
-                            <select class="hoi4m-select hoi4m-w-sm" data-arr="ops" data-idx="${i}" data-k="type">
-                                <option value="偷取科技" ${o.type === '偷取科技' ? 'selected' : ''}>偷取科技</option>
-                                <option value="调查动向" ${o.type === '调查动向' ? 'selected' : ''}>调查军队/民间动向</option>
-                                <option value="意识形态渗透" ${o.type === '意识形态渗透' ? 'selected' : ''}>提升意识形态支持</option>
-                                <option value="保护政要" ${o.type === '保护政要' ? 'selected' : ''}>保护政要/反渗透</option>
-                                <option value="破坏暗杀" ${o.type === '破坏暗杀' ? 'selected' : ''}>暗战破坏/密码破译</option>
+                            <select class="hoi4m-select hoi4m-w-xs" data-arr="ops" data-idx="${i}" data-k="targetLevel" data-num="1" title="目标国情报机构等级">
+                                ${[1, 2, 3, 4, 5].map((lv) => `<option value="${lv}" ${tgtLv === lv ? 'selected' : ''}>敌Lv.${lv}</option>`).join('')}
                             </select>
+                            <select class="hoi4m-select hoi4m-w-md" data-arr="ops" data-idx="${i}" data-k="type">
+                                ${!knownKeys.includes(o.type) && o.type ? `<option value="${escapeHtml(o.type)}" selected>${escapeHtml(o.type)}</option>` : ''}
+                                ${ESPIONAGE_OPERATION_TYPES.map((t) => {
+                                    const locked = t.minLevel > curAgencyTier.level;
+                                    return `<option value="${t.key}" ${o.type === t.key ? 'selected' : ''} ${locked && o.type !== t.key ? 'disabled' : ''}>${t.label}${locked ? ` [需Lv.${t.minLevel}]` : ''}</option>`;
+                                }).join('')}
+                            </select>
+                            <span class="hoi4m-badge ${estPct >= 70 ? 'hoi4m-badge-ok' : estPct >= 45 ? 'hoi4m-badge-accent' : 'hoi4m-badge-danger'}" title="根据我方 Lv.${curAgencyTier.level} vs 敌方 Lv.${tgtLv} 计算">成功率 ${estPct}%</span>
                             <input class="hoi4m-input hoi4m-flex-1" data-arr="ops" data-idx="${i}" data-k="note" value="${escapeHtml(o.note)}" placeholder="进度或说明" />
                             <span class="hoi4m-badge ${o.status === 'completed' ? 'hoi4m-badge-ok' : ''}">${o.status === 'completed' ? '已完成' : `${Math.round(o.progressDays || 0)}/${o.totalDays || 60}天`}</span>
                             <button type="button" class="hoi4m-icon-btn" data-del="ops" data-idx="${i}">✕</button>
-                        </div>
-                    `).join('') || '<p class="hoi4m-muted">暂无进行中的间谍行动</p>'}
+                        </div>`;
+                    }).join('') || '<p class="hoi4m-muted">暂无进行中的间谍行动</p>'}
                 </div>
             </div>
         </section>
@@ -466,7 +510,7 @@ export function renderPage3Domestic(container, app) {
             }
             app.saveState();
             app.refreshHeader();
-            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind.startsWith('laws.') || el.dataset.bind === 'diplomacy.worldTension') {
+            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind === 'espionage.agencyLevel' || el.dataset.bind.startsWith('laws.') || el.dataset.bind === 'diplomacy.worldTension') {
                 renderPage3Domestic(container, app);
             }
         });
@@ -496,6 +540,9 @@ export function renderPage3Domestic(container, app) {
             if (!item) return;
             item[el.dataset.k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
             app.saveState();
+            if (el.dataset.arr === 'ops' && (el.dataset.k === 'targetLevel' || el.dataset.k === 'type')) {
+                renderPage3Domestic(container, app);
+            }
         });
     });
 
@@ -514,7 +561,7 @@ export function renderPage3Domestic(container, app) {
         ['#hoi4m-add-branch', () => state.military.branches.push({ id: uid('br'), type: 'custom', name: '新军种/战区', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' })],
         ['#hoi4m-add-adv', () => state.military.advancedWeapons.push({ id: uid('aw'), name: '新高级军备', desc: '' })],
         ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
-        ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', type: '偷取科技', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
+        ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', targetLevel: 3, type: '保护政要', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
         ['#hoi4m-add-issue', () => state.issues.push({ id: uid('iss'), title: '新国内问题', desc: '', severity: 'medium' })],
         ['#hoi4m-add-org', () => state.diplomacy.organizations.push({ id: uid('org'), name: '新国际组织', role: '成员国', status: 'active', note: '' })],
         ['#hoi4m-add-sanc', () => state.diplomacy.sanctions.push({ id: uid('sanc'), direction: 'imposed', target: '目标国', content: '', note: '' })],
@@ -567,14 +614,33 @@ export function renderPage3Domestic(container, app) {
     });
 
     container.querySelector('#hoi4m-intel-upgrade')?.addEventListener('click', () => {
+        const curLv = clamp(Math.round(toNumber(state.espionage.agencyLevel, 1)), 1, 5);
+        if (curLv >= 5) {
+            showToast('情报机构已达最高等级 Lv.5', 'info');
+            return;
+        }
         const up = state.espionage.upgradeProgress;
         up.active = true;
         up.civFactories = 10;
-        up.totalDays = 120;
+        up.totalDays = 60;
         up.progressDays = 0;
-        up.targetLevel = toNumber(state.espionage.agencyLevel, 1) + 1;
-        app.saveState();
-        showToast('已拨付 10 座民用工厂启动情报机构升级', 'success');
+        up.targetLevel = curLv + 1;
+        addHistoryLog(state, `启动情报机构升级：Lv.${curLv} → Lv.${up.targetLevel}（占用 10 民工 / 60 天）`, 'espionage');
+        app.saveState({ immediate: true });
+        showToast(`已拨付 10 座民用工厂启动升级（预计 60 天升至 Lv.${up.targetLevel}）`, 'success');
+        renderPage3Domestic(container, app);
+    });
+
+    container.querySelector('#hoi4m-intel-cancel')?.addEventListener('click', () => {
+        const up = state.espionage.upgradeProgress;
+        if (!up?.active) return;
+        const targetLv = up.targetLevel;
+        up.active = false;
+        up.progressDays = 0;
+        up.civFactories = 0;
+        addHistoryLog(state, `取消情报机构升级（原目标 Lv.${targetLv}），已释放占用民工。`, 'espionage');
+        app.saveState({ immediate: true });
+        showToast('已取消情报机构升级并释放 10 座民用工厂', 'info');
         renderPage3Domestic(container, app);
     });
 

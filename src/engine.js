@@ -4,6 +4,7 @@
  * MIO XP/level-up, and social rift / civil war thresholds.
  */
 
+import { AGENCY_LEVEL_DEFS } from './constants.js';
 import { addDaysToDate, clamp, toNumber, uid } from './utils/dom.js';
 import { addHistoryLog } from './state.js';
 
@@ -197,6 +198,18 @@ export function syncDefconWithTension(state) {
     return { changed: false, level: next };
 }
 
+export function getAgencyTier(level) {
+    const lv = clamp(Math.round(toNumber(level, 1)), 1, 5);
+    return AGENCY_LEVEL_DEFS[lv] || AGENCY_LEVEL_DEFS[1];
+}
+
+export function estimateEspionageSuccessPct(ownLevel, targetLevel = 3) {
+    const own = getAgencyTier(ownLevel);
+    const tgtLv = clamp(Math.round(toNumber(targetLevel, 3)), 1, 5);
+    const diff = own.level - tgtLv;
+    return clamp(own.baseSuccessPct + diff * 12, 5, 95);
+}
+
 export function applyDecisionEffects(state, dec) {
     const ef = dec?.effects || {};
     const changed = [];
@@ -345,19 +358,21 @@ export function advanceDays(state, rawDays) {
     }
     state.research.active = remainingRes;
 
-    // 4. Espionage agency upgrade & operations
+    // 4. Espionage agency upgrade (60 days, max Lv.5, +1 spy per level) & operations
     const up = state.espionage?.upgradeProgress;
     if (up?.active) {
         const effFactor = clamp(toNumber(up.civFactories, 0) / 10, 0.2, 5);
         up.progressDays = toNumber(up.progressDays, 0) + days * effFactor;
-        if (up.progressDays >= Math.max(1, toNumber(up.totalDays, 120))) {
-            state.espionage.agencyLevel = Math.max(toNumber(state.espionage.agencyLevel, 1), toNumber(up.targetLevel, 2));
+        if (up.progressDays >= Math.max(1, toNumber(up.totalDays, 60))) {
+            const newLv = clamp(Math.max(toNumber(state.espionage.agencyLevel, 1), toNumber(up.targetLevel, 2)), 1, 5);
+            state.espionage.agencyLevel = newLv;
             state.espionage.availableSpies = toNumber(state.espionage.availableSpies, 1) + 1;
+            const tier = getAgencyTier(newLv);
             up.active = false;
             up.progressDays = 0;
             up.civFactories = 0;
-            summary.events.push(`情报机构升级至 Lv.${state.espionage.agencyLevel}（可用间谍 +1）`);
-            addHistoryLog(state, `情报机构升级至 Lv.${state.espionage.agencyLevel}。`, 'espionage');
+            summary.events.push(`情报机构升级至 Lv.${newLv}「${tier.title}」（可用间谍 +1，基础成功率 ${tier.baseSuccessPct}%）`);
+            addHistoryLog(state, `情报机构升级至 Lv.${newLv}「${tier.title}」（可用间谍 +1，解锁更高阶暗战任务）。`, 'espionage');
         }
     }
     for (const op of (state.espionage?.operations || [])) {

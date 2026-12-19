@@ -450,6 +450,24 @@ export const DECISION_CATEGORIES = [
     { key: 'diplomacy', label: '外交与暗战', icon: 'fa-globe' },
 ];
 
+export const AGENCY_LEVEL_DEFS = {
+    1: { level: 1, title: '初创草台班子', baseSuccessPct: 35, desc: '仅能执行反渗透与基础打探，对抗大国情报机关几乎毫无胜算' },
+    2: { level: 2, title: '常规情报局', baseSuccessPct: 50, desc: '建立基础国内外线人网，可开展军民动向调查' },
+    3: { level: 3, title: '成熟秘密机关', baseSuccessPct: 65, desc: '具备密码破译与隐蔽渗透体系，可执行偷取科技与意识形态渗透' },
+    4: { level: 4, title: '大国级情报巨头', baseSuccessPct: 80, desc: '拥有国家级网络战与特种破坏能力，可袭扰敌方设施与供应链' },
+    5: { level: 5, title: '顶级全域暗战中枢', baseSuccessPct: 92, desc: '全球无死角情报霸权，可执行政变策动、定点斩首与战略级认知战' },
+};
+
+export const ESPIONAGE_OPERATION_TYPES = [
+    { key: '保护政要', label: '保护政要 / 反渗透', minLevel: 1 },
+    { key: '基础打探', label: '基础打探 / 情报收集', minLevel: 1 },
+    { key: '调查动向', label: '调查军队 / 民间动向', minLevel: 2 },
+    { key: '偷取科技', label: '偷取科技 / 工业机密', minLevel: 3 },
+    { key: '意识形态渗透', label: '提升意识形态支持率', minLevel: 3 },
+    { key: '破坏暗杀', label: '暗战破坏 / 国家级网络战', minLevel: 4 },
+    { key: '政变斩首', label: '政变策动 / 定点斩首', minLevel: 5 },
+];
+
 export const DEFAULT_DECISIONS = [
     {
         id: 'dec_get_civ', category: 'industry', title: '紧急扩建国家民用产能',

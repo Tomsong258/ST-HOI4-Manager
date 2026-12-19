@@ -110,7 +110,7 @@ export function createDefaultState() {
             upgradeProgress: {
                 active: false,
                 civFactories: 0,
-                totalDays: 120,
+                totalDays: 60,
                 progressDays: 0,
                 targetLevel: 2,
             },
