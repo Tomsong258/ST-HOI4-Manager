@@ -283,6 +283,7 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const ideology = state.overview?.ideology || '';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
     const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
     const spiritsBrief = (state.overview?.nationalSpirits || []).map((s) => `${s.name}(${s.effect || ''})`).join('；') || '无';
     const ecoBrief = `工业水平：${state.economy?.industrialLevel || '未知'}｜经济状态：${state.economy?.economyState || '未知'}｜民工 ${state.economy?.civilianFactories ?? 0} / 军工 ${state.economy?.militaryFactories ?? 0}`;
@@ -290,18 +291,33 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const nukeBrief = `${state.military?.nukes?.status || '未知'}（${state.military?.nukes?.warheads ?? 0} 枚）`;
     const dipBrief = `紧张度 ${state.diplomacy?.worldTension ?? 25}%；盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}；组织：${(state.diplomacy?.organizations || []).map((x) => x.name).join('、') || '无'}；制裁：${(state.diplomacy?.sanctions || []).map((x) => `${x.direction === 'imposed' ? '发起' : '遭受'}${x.target}`).join('、') || '无'}`;
 
-    const systemPrompt = `你是《钢铁雄心4》国策树设计师。请为指定国家设计结构清晰、具战略分支与最终路线的国策树 JSON。
+    const activeTreeList = state.focusTree?.activeTree === 'hidden' ? (state.focusTree?.hiddenNodes || []) : (state.focusTree?.nodes || []);
+    const activeFocus = activeTreeList.find((n) => n.id === state.focusTree?.activeFocusId) || null;
+    const activeFocusBrief = activeFocus
+        ? `${activeFocus.title}（${activeFocus.branch || 'main'}｜剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} / ${activeFocus.days || 70} 天｜效果：${activeFocus.effect || activeFocus.desc || '无'}）`
+        : '无';
+    const doneFocusesBrief = activeTreeList.filter((n) => n.status === 'completed').map((n) => n.title).join('、') || '无';
+
+    const systemPrompt = `你是《钢铁雄心4》原版级国策树总设计师。请为指定国家设计结构恢弘、分支齐全、极具策略深度的国策树 JSON。
 严格要求：
 - 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
-- 普通国策树包含民生发展线(economy)、军事发展线(military)、科技发展线(tech)、政治变革线(politics)以及至少 2-3 条互斥的最终路线(final)。
-- 至少 2 个通往最终路线的关键国策(isCritical: true)务必设置 criticalEvent（如处理需消耗政治点数，否则加剧社会撕裂度直至内战）。
+- 普通主国策树请参考钢4原版完整架构，**生成约 40 个国策节点（36~44 个）**，全面覆盖以下分支：
+  - 民生与经济线 (economy，约 8 个)：经济修复/基础设施/工业化扩建/财政金融改革/贸易与资源战略/能源转型
+  - 军事与国防线 (military，约 9 个)：陆军整编/装甲与火炮/海军远洋/空军制空/导弹防空/兵役动员与军工改革
+  - 科技与未来线 (tech，约 6 个)：科研投入/半导体与 AI/材料革命/核能与航天工程
+  - 政治变革线 (politics，约 8 个)：执政巩固/党派博弈/反腐提效/意识形态转向或宪政改革（内含关键冲突国策！）
+  - 外交与最终互斥路线 (final，约 8~10 个)：至少 **3 条彼此互斥的最终战略路线**（每条含 2~3 个递进国策，使用 exclusiveIds 相互排斥！）
+- 至少 **4~5 个**通往最终路线的关键国策(isCritical: true)务必设置 criticalEvent（处理需花费 PP，否则加剧社会撕裂度直至爆发内战）。
 - 所有 prereqIds 与 exclusiveIds 必须引用本次返回的节点 id。
-- 节点总数控制在 14~22 个，坐标 (x, y) 按列错开避免重叠（x 范围 80~1400，y 范围 60~620，建议横向间距 >= 210，纵向间距 >= 120）。`;
+- 坐标 (x, y) 按 5 大列分区错开避免重叠（x 范围 80~2100，y 范围 60~1060，建议横向间距 >= 220，纵向间距 >= 120）。
+- 若页面 3 存在“正在进行中的国策”，请在本次国策树中承接并保留该国策作为起点之一（尽量匹配其名称与进度）。`;
 
     const userPrompt = hidden
         ? `请为【${country}】（${date}，当前意识形态：${ideology}）生成一套**隐藏国策树**。
 触发原因：${reason || '发生剧烈政局变化或极端外部打击（如核打击/政变）'}
-要求：生成 8~12 个节点，branch 使用 "hidden" 或 "final"，体现极端/危机/破局路线。
+- 当前正在进行中的国策：${activeFocusBrief}
+${extraPrompt ? `- 玩家补充设定：${extraPrompt}` : ''}
+要求：生成 10~14 个节点，branch 使用 "hidden" 或 "final"，体现极端/危机/破局路线。
 
 JSON 格式：
 {
@@ -323,14 +339,16 @@ JSON 格式：
     }
   ]
 }`
-        : `请为【${country}】（${date}，当前政体/执政党/意识形态：${state.overview?.government || ''} / ${state.overview?.rulingParty || ''} / ${ideology}，当前主要问题：${issues}）生成一套**完整国策树**。
+        : `请为【${country}】（${date}，当前政体/执政党/意识形态：${state.overview?.government || ''} / ${state.overview?.rulingParty || ''} / ${ideology}，当前主要问题：${issues}）生成一套**约 40 个节点的完整国策树**。
 当前基准数据参考：
-- 核心国家精神：${spiritsBrief}
+- 正在进行中的国策（页面 3）：${activeFocusBrief}
+- 已完成的国策：${doneFocusesBrief}
+${extraPrompt ? `- 玩家补充设定：${extraPrompt}\n` : ''}- 核心国家精神：${spiritsBrief}
 - 经济与工厂：${ecoBrief}
 - 现行法令：${lawBrief}
 - 核武：${nukeBrief}
 - 外交与紧张度：${dipBrief}
-注意包含民生线(economy)、军事线(military)、科技线(tech)、政治线(politics)与至少 2-3 条互斥最终路线(final)。
+注意全面覆盖民生经济(economy)、军事国防(military)、科技未来(tech)、政治变革(politics)与至少 3 条互斥最终路线(final)，总计约 40 个节点。
 
 JSON 格式：
 {
@@ -575,18 +593,27 @@ export function buildSpecialProjectsPrompts({ state }) {
 export function buildDecisionsPrompts({ state }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
     const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
     const rift = Math.round(state.focusTree?.socialRift || 0);
+    const existingDecisions = (state.decisions || [])
+        .map((d) => `- [${d.category}] ${d.title}（${d.status === 'active' ? '读条执行中' : '可选'}｜${d.ppCost} PP）`)
+        .join('\n') || '- 无';
 
     const systemPrompt = `你是《钢铁雄心4》国家决议（Decisions）设计师。
-请结合目标国家当前剧本时间、社会撕裂度与面临的国内问题，设计 4~5 条可供玩家花费政治点数（PP）立即执行的专属国家决议。
-严格返回合法 JSON 对象，不要附加解释文字。
+请结合目标国家当前剧本时间、社会撕裂度、面临的国内问题以及**页面 10 中已有的决议清单**，设计 4~5 条可供玩家花费政治点数（PP）读条执行的专属国家决议。
+严格要求：
+- 不要与下方“当前已有决议”重复或雷同，应补充具有国家特色与当前局势针对性的新决议！
+- 严格返回合法 JSON 对象，不要附加解释文字。
 - category 只能取：economy | industry | military | domestic | diplomacy`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
 社会撕裂度：${rift}%
 当前国内问题：${issues}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+【页面 10 当前已有决议（请避免重复）】
+${existingDecisions}
 
 请严格按以下 JSON 格式返回：
 {
@@ -733,17 +760,34 @@ export function buildCabinetPoolPrompts({ state }) {
 export function buildTechTreePrompts({ state }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
     const indLevel = state.economy?.industrialLevel || '';
+    const existingTree = (state.techTree?.nodes || [])
+        .map((n) => {
+            const st = n.status === 'completed' ? '已解锁' : n.status === 'active' ? '研发中' : n.status === 'available' ? '可研发' : '未解锁';
+            return `- [${n.branch}｜第${n.tier}代｜${st}] ${n.title}`;
+        })
+        .join('\n') || '- 无';
+    const page3Active = (state.research?.active || []).map((r) => r.name).join('、') || '无';
+    const page3Done = (state.research?.completed || []).slice(0, 12).map((r) => r.name).join('、') || '无';
 
     const systemPrompt = `你是《钢铁雄心4》科技树设计师。请为目标国家按剧本时代定制一套 **10 大线性科技分支** 的科技树 JSON（每分支 4~5 个节点，代数 tier 从 1 到 5 递增，后一代 prereqId 指向前一代 id）。
 严格返回合法 JSON 对象，不要附加解释文字。
 - branch 只能取：army | navy | air | electronics | industry | materials | nuclear | missile | space | doctrine
-- 注意：核理论与能源(nuclear)为民用能源分支，导弹与突防工程(missile)为军用导弹分支；材料科学(materials，含常温超导材料)与工业与建筑(industry，含精准医疗)独立分开。
+- 注意：核理论与能源(nuclear)为民用能源分支，导弹与突防工程(missile)为军用导弹分支；材料科学(materials，含常温超导材料)与工业与建筑(industry，含精准医疗与分子制造与生态巨城)独立分开。
+- 请充分参考下方“页面 5 现有科技树节点”与玩家补充设定，保留合理的已完成进度并贴合本国特色进行定制升级或扩写。
 - 可为海陆空节点填写 unlocksPart（联动装备设计），为前沿节点填写 unlocksSpecial（联动特殊计划）。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
 工业水平：${indLevel}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+【页面 3 科研参考】
+- 正在研究：${page3Active}
+- 已掌握代表科技：${page3Done}
+
+【页面 5 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
+${existingTree}
 
 严格按以下 JSON 格式返回：
 {
