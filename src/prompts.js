@@ -313,7 +313,7 @@ export function buildEquipmentPrompts({ state, scope = 'all', category = 'infant
         .map((b) => `${b.name}：${b.equipmentLevel || '未知'}`)
         .join('；') || '按国家时代水平判断';
     const scopeDesc = scope === 'all'
-        ? '请为步兵武器(infantry)、坦克装甲(tank)、海军舰艇(navy)、航空飞行器(aircraft)四个类别各设计 1 套专属主力装备。'
+        ? '请为步兵武器(infantry)、坦克装甲(tank)、海军舰艇(navy)、航空飞行器(aircraft)四个类别各设计 4 套专属主力装备。'
         : `请仅为类别 "${category}" 设计 1~2 套符合该国国情的主力装备。`;
 
     const systemPrompt = `你是《钢铁雄心4》风格的国防装备总设计师。
