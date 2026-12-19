@@ -1,0 +1,511 @@
+/**
+ * Page 3: Domestic Status (All 10 editable modules)
+ * 1. Overview  2. Economy & Industry  3. Military & Nukes  4. Research  5. Espionage
+ * 6. Active Focus  7. Diplomacy  8. Domestic Issues  9. Cabinet (6)  10. MIO Talent Trees
+ */
+
+import { ECONOMY_STATES, EQUIPMENT_LEVELS, INDUSTRIAL_LEVELS, TRAINING_LEVELS } from '../../constants.js';
+import { getCurrentFocusNode, getFactoryUsage, getTotalResearchSpeedBonus } from '../../engine.js';
+import { escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
+
+export function renderPage3Domestic(container, app) {
+    const state = app.state;
+    const ov = state.overview;
+    const ec = state.economy;
+    const usage = getFactoryUsage(state);
+    const activeFocus = getCurrentFocusNode(state);
+    const resBonus = getTotalResearchSpeedBonus(state);
+    const nukesLocked = state.unlocks?.nukes && !state.unlocks.nukes.unlocked && !state.unlocks.nukes.forceUnlocked;
+    const mioLocked = state.unlocks?.mio && !state.unlocks.mio.unlocked && !state.unlocks.mio.forceUnlocked;
+
+    container.innerHTML = `
+        <div class="hoi4m-page-head hoi4m-flex-between">
+            <div>
+                <h2><i class="fa-solid fa-landmark"></i> 国内现状总览</h2>
+                <p class="hoi4m-muted">所有字段均可直接修改并即时保存；修改完成后可点击右上角“同步世界书”。</p>
+            </div>
+            <div class="hoi4m-inline-group">
+                <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-p3-go-focus">查看国策树</button>
+            </div>
+        </div>
+
+        <!-- 1. 国家总览 -->
+        <section class="hoi4m-card">
+            <h3><i class="fa-solid fa-crown"></i> 1. 国家总览</h3>
+            <div class="hoi4m-grid-4">
+                <div class="hoi4m-field"><label>国家名称</label><input class="hoi4m-input" data-bind="overview.countryName" value="${escapeHtml(ov.countryName)}" /></div>
+                <div class="hoi4m-field"><label>当前剧本时间</label><input class="hoi4m-input" data-bind="overview.date" value="${escapeHtml(ov.date)}" /></div>
+                <div class="hoi4m-field"><label>最高领导人</label><input class="hoi4m-input" data-bind="overview.leader" value="${escapeHtml(ov.leader)}" /></div>
+                <div class="hoi4m-field"><label>政体</label><input class="hoi4m-input" data-bind="overview.government" value="${escapeHtml(ov.government)}" /></div>
+                <div class="hoi4m-field"><label>执政派系</label><input class="hoi4m-input" data-bind="overview.rulingParty" value="${escapeHtml(ov.rulingParty)}" /></div>
+                <div class="hoi4m-field"><label>意识形态</label><input class="hoi4m-input" data-bind="overview.ideology" value="${escapeHtml(ov.ideology)}" /></div>
+                <div class="hoi4m-field"><label>稳定度 (%)</label><input type="number" min="0" max="100" class="hoi4m-input" data-bind="overview.stability" data-num="1" value="${escapeHtml(ov.stability)}" /></div>
+                <div class="hoi4m-field"><label>战争支持度 (%)</label><input type="number" min="0" max="100" class="hoi4m-input" data-bind="overview.warSupport" data-num="1" value="${escapeHtml(ov.warSupport)}" /></div>
+                <div class="hoi4m-field"><label>可用政治点数 (PP)</label><input type="number" step="0.5" class="hoi4m-input" data-bind="overview.politicalPower" data-num="1" value="${escapeHtml(ov.politicalPower)}" /></div>
+            </div>
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong>核心国家精神</strong>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-spirit">+ 添加精神</button>
+                </div>
+                <div class="hoi4m-list">
+                    ${(ov.nationalSpirits || []).map((sp, i) => `
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-sm" data-arr="spirits" data-idx="${i}" data-k="name" value="${escapeHtml(sp.name)}" placeholder="名称" />
+                            <input class="hoi4m-input hoi4m-flex-1" data-arr="spirits" data-idx="${i}" data-k="effect" value="${escapeHtml(sp.effect)}" placeholder="效果描述" />
+                            <select class="hoi4m-select hoi4m-w-xs" data-arr="spirits" data-idx="${i}" data-k="type">
+                                <option value="pos" ${sp.type === 'pos' ? 'selected' : ''}>正面</option>
+                                <option value="mixed" ${sp.type === 'mixed' ? 'selected' : ''}>复合</option>
+                                <option value="neg" ${sp.type === 'neg' ? 'selected' : ''}>负面</option>
+                            </select>
+                            <button type="button" class="hoi4m-icon-btn" data-del="spirits" data-idx="${i}">✕</button>
+                        </div>
+                    `).join('') || '<p class="hoi4m-muted">暂无国家精神</p>'}
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 经济与工业 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-industry"></i> 2. 经济与工业</h3>
+                <span class="hoi4m-muted">民工空闲 <strong class="${usage.freeCiv < 0 ? 'hoi4m-text-danger' : ''}">${usage.freeCiv}</strong> / ${usage.totalCiv} ｜ 军工空闲 <strong class="${usage.freeMil < 0 ? 'hoi4m-text-danger' : ''}">${usage.freeMil}</strong> / ${usage.totalMil}</span>
+            </div>
+            <div class="hoi4m-grid-4">
+                <div class="hoi4m-field"><label>国家 GDP</label><input class="hoi4m-input" data-bind="economy.gdp" value="${escapeHtml(ec.gdp)}" placeholder="如 19.5 万亿美元" /></div>
+                <div class="hoi4m-field"><label>可用民用工厂数</label><input type="number" min="0" class="hoi4m-input" data-bind="economy.civilianFactories" data-num="1" value="${escapeHtml(ec.civilianFactories)}" /></div>
+                <div class="hoi4m-field"><label>可用军用工厂数</label><input type="number" min="0" class="hoi4m-input" data-bind="economy.militaryFactories" data-num="1" value="${escapeHtml(ec.militaryFactories)}" /></div>
+                <div class="hoi4m-field"><label>GDP 增速</label><input class="hoi4m-input" data-bind="economy.growthRate" value="${escapeHtml(ec.growthRate)}" placeholder="如 +4.8%" /></div>
+                <div class="hoi4m-field">
+                    <label>工业水平</label>
+                    <input class="hoi4m-input" list="hoi4m-ind-list" data-bind="economy.industrialLevel" value="${escapeHtml(ec.industrialLevel)}" />
+                    <datalist id="hoi4m-ind-list">${INDUSTRIAL_LEVELS.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
+                </div>
+                <div class="hoi4m-field">
+                    <label>经济状态</label>
+                    <input class="hoi4m-input" list="hoi4m-eco-list" data-bind="economy.economyState" value="${escapeHtml(ec.economyState)}" />
+                    <datalist id="hoi4m-eco-list">${ECONOMY_STATES.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
+                </div>
+                <div class="hoi4m-field hoi4m-span-2"><label>债务 / 补充说明</label><input class="hoi4m-input" data-bind="economy.debtRatio" value="${escapeHtml(ec.debtRatio)}" /></div>
+            </div>
+        </section>
+
+        <!-- 3. 军事力量 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-shield-halved"></i> 3. 军事力量</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-branch">+ 添加军种/战区</button>
+            </div>
+            <div class="hoi4m-list">
+                ${(state.military.branches || []).map((b, i) => `
+                    <div class="hoi4m-subcard">
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-md" data-arr="branches" data-idx="${i}" data-k="name" value="${escapeHtml(b.name)}" placeholder="军种/集团军群名称" />
+                            <input class="hoi4m-input hoi4m-w-sm" data-arr="branches" data-idx="${i}" data-k="personnel" value="${escapeHtml(b.personnel)}" placeholder="人员规模" />
+                            <select class="hoi4m-select hoi4m-w-sm" data-arr="branches" data-idx="${i}" data-k="training">
+                                ${TRAINING_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}" ${b.training === lv ? 'selected' : ''}>${escapeHtml(lv)}</option>`).join('')}
+                            </select>
+                            <input class="hoi4m-input hoi4m-flex-1" list="hoi4m-eq-levels" data-arr="branches" data-idx="${i}" data-k="equipmentLevel" value="${escapeHtml(b.equipmentLevel)}" placeholder="装备水平" />
+                            <button type="button" class="hoi4m-icon-btn" data-del="branches" data-idx="${i}">✕</button>
+                        </div>
+                        <textarea class="hoi4m-textarea" rows="2" data-arr="branches" data-idx="${i}" data-k="composition" placeholder="武器配置、舰队/战区组成说明">${escapeHtml(b.composition)}</textarea>
+                    </div>
+                `).join('')}
+            </div>
+            <datalist id="hoi4m-eq-levels">${EQUIPMENT_LEVELS.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
+
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong>高级军备</strong>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-adv">+ 添加高级军备</button>
+                </div>
+                <div class="hoi4m-list">
+                    ${(state.military.advancedWeapons || []).map((w, i) => `
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-md" data-arr="adv" data-idx="${i}" data-k="name" value="${escapeHtml(w.name)}" placeholder="例如 东风-17D / 铁穹系统" />
+                            <input class="hoi4m-input hoi4m-flex-1" data-arr="adv" data-idx="${i}" data-k="desc" value="${escapeHtml(w.desc)}" placeholder="战略作用说明" />
+                            <button type="button" class="hoi4m-icon-btn" data-del="adv" data-idx="${i}">✕</button>
+                        </div>
+                    `).join('') || '<p class="hoi4m-muted">无</p>'}
+                </div>
+            </div>
+
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong>核武储备 ${nukesLocked ? `<span class="hoi4m-badge hoi4m-badge-lock">未解锁</span>` : ''}</strong>
+                    ${nukesLocked ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-unlock-nukes">强制解锁核武栏</button>` : ''}
+                </div>
+                ${nukesLocked ? `<p class="hoi4m-muted">${escapeHtml(state.unlocks.nukes.reason || '当前国家/剧本无核工业基础，可点击右上强制解锁。')}</p>` : `
+                <div class="hoi4m-grid-4">
+                    <div class="hoi4m-field">
+                        <label>核武状态</label>
+                        <select class="hoi4m-select" data-bind="military.nukes.status">
+                            <option value="已部署" ${state.military.nukes.status === '已部署' ? 'selected' : ''}>已部署</option>
+                            <option value="待部署" ${state.military.nukes.status === '待部署' ? 'selected' : ''}>待部署</option>
+                            <option value="无核国家（0）" ${state.military.nukes.status === '无核国家（0）' ? 'selected' : ''}>无核国家（0）</option>
+                        </select>
+                    </div>
+                    <div class="hoi4m-field"><label>核弹头数量</label><input type="number" min="0" class="hoi4m-input" data-bind="military.nukes.warheads" data-num="1" value="${escapeHtml(state.military.nukes.warheads)}" /></div>
+                    <div class="hoi4m-field">
+                        <label>国际制裁状态</label>
+                        <label class="hoi4m-switch"><input type="checkbox" data-bind="military.nukes.sanctioned" data-bool="1" ${state.military.nukes.sanctioned ? 'checked' : ''} /><span>${state.military.nukes.sanctioned ? '正在遭受严厉制裁' : '正常'}</span></label>
+                    </div>
+                    <div class="hoi4m-field"><label>制裁备注</label><input class="hoi4m-input" data-bind="military.nukes.sanctionNote" value="${escapeHtml(state.military.nukes.sanctionNote)}" /></div>
+                </div>`}
+            </div>
+        </section>
+
+        <!-- 4. 科研项目 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-flask"></i> 4. 科研项目（总速度加成 +${resBonus}%）</h3>
+                <div class="hoi4m-inline-group">
+                    <label class="hoi4m-inline-label">科研槽总数 <input type="number" min="1" max="12" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(state.research.totalSlots)}" /></label>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-research">+ 新增研究</button>
+                </div>
+            </div>
+            <div class="hoi4m-list">
+                ${(state.research.active || []).map((r, i) => {
+                    const pct = Math.min(100, Math.round((toNumber(r.progressDays) / Math.max(1, toNumber(r.totalDays, 120))) * 100));
+                    return `
+                    <div class="hoi4m-subcard">
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-md" data-arr="res" data-idx="${i}" data-k="name" value="${escapeHtml(r.name)}" placeholder="科技名称" />
+                            <input class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="category" value="${escapeHtml(r.category)}" placeholder="分类" />
+                            <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(r.progressDays || 0))}" title="已推进天数" />
+                            <span class="hoi4m-muted">/</span>
+                            <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(r.totalDays)}" title="总天数" />
+                            <select class="hoi4m-select hoi4m-w-sm" data-arr="res" data-idx="${i}" data-k="mioId">
+                                <option value="">不绑定巨头</option>
+                                ${(state.mios || []).map((m) => `<option value="${escapeHtml(m.id)}" ${r.mioId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                            </select>
+                            <button type="button" class="hoi4m-icon-btn" data-del="res" data-idx="${i}">✕</button>
+                        </div>
+                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
+                    </div>`;
+                }).join('') || '<p class="hoi4m-muted">当前无正在研究的科技</p>'}
+            </div>
+            <details class="hoi4m-details">
+                <summary>已研究的科技（${(state.research.completed || []).length}）</summary>
+                <div class="hoi4m-list" style="margin-top:8px;">
+                    ${(state.research.completed || []).map((t, i) => `
+                        <div class="hoi4m-row-item">
+                            <strong>${escapeHtml(t.name)}</strong>
+                            <span class="hoi4m-muted">${escapeHtml(t.completedDate || '')} · ${escapeHtml(t.effect || '')}</span>
+                            <button type="button" class="hoi4m-icon-btn" data-del="doneTech" data-idx="${i}">✕</button>
+                        </div>
+                    `).join('') || '<p class="hoi4m-muted">暂无</p>'}
+                </div>
+            </details>
+        </section>
+
+        <!-- 5. 间谍项目 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-user-secret"></i> 5. 间谍与情报机构</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-intel-upgrade" ${state.espionage.upgradeProgress?.active ? 'disabled' : ''}>
+                    ${state.espionage.upgradeProgress?.active
+                        ? `升级中 (${Math.round(state.espionage.upgradeProgress.progressDays)}/${state.espionage.upgradeProgress.totalDays} 天)`
+                        : '花费民工升级情报机构 (+1 间谍)'}
+                </button>
+            </div>
+            <div class="hoi4m-grid-4">
+                <div class="hoi4m-field"><label>情报机构名称</label><input class="hoi4m-input" data-bind="espionage.agencyName" value="${escapeHtml(state.espionage.agencyName)}" placeholder="如 CIA / 摩萨德 / 国安部" /></div>
+                <div class="hoi4m-field"><label>机构等级</label><input type="number" min="1" max="5" class="hoi4m-input" data-bind="espionage.agencyLevel" data-num="1" value="${escapeHtml(state.espionage.agencyLevel)}" /></div>
+                <div class="hoi4m-field"><label>可用间谍数量</label><input type="number" min="0" class="hoi4m-input" data-bind="espionage.availableSpies" data-num="1" value="${escapeHtml(state.espionage.availableSpies)}" /></div>
+                <div class="hoi4m-field"><label>工作重心</label><input class="hoi4m-input" data-bind="espionage.focus" value="${escapeHtml(state.espionage.focus)}" /></div>
+                <div class="hoi4m-field hoi4m-span-4"><label>敌国对本国的渗透/行动</label><input class="hoi4m-input" data-bind="espionage.enemyActions" value="${escapeHtml(state.espionage.enemyActions)}" /></div>
+            </div>
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong>外派间谍行动</strong>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-op">+ 派遣行动</button>
+                </div>
+                <div class="hoi4m-list">
+                    ${(state.espionage.operations || []).map((o, i) => `
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-sm" data-arr="ops" data-idx="${i}" data-k="target" value="${escapeHtml(o.target)}" placeholder="目标国家/本国" />
+                            <select class="hoi4m-select hoi4m-w-sm" data-arr="ops" data-idx="${i}" data-k="type">
+                                <option value="偷取科技" ${o.type === '偷取科技' ? 'selected' : ''}>偷取科技</option>
+                                <option value="调查动向" ${o.type === '调查动向' ? 'selected' : ''}>调查军队/民间动向</option>
+                                <option value="意识形态渗透" ${o.type === '意识形态渗透' ? 'selected' : ''}>提升意识形态支持</option>
+                                <option value="保护政要" ${o.type === '保护政要' ? 'selected' : ''}>保护政要/反渗透</option>
+                                <option value="破坏暗杀" ${o.type === '破坏暗杀' ? 'selected' : ''}>暗战破坏/密码破译</option>
+                            </select>
+                            <input class="hoi4m-input hoi4m-flex-1" data-arr="ops" data-idx="${i}" data-k="note" value="${escapeHtml(o.note)}" placeholder="进度或说明" />
+                            <span class="hoi4m-badge ${o.status === 'completed' ? 'hoi4m-badge-ok' : ''}">${o.status === 'completed' ? '已完成' : `${Math.round(o.progressDays || 0)}/${o.totalDays || 60}天`}</span>
+                            <button type="button" class="hoi4m-icon-btn" data-del="ops" data-idx="${i}">✕</button>
+                        </div>
+                    `).join('') || '<p class="hoi4m-muted">暂无进行中的间谍行动</p>'}
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. 正在进行中的国策 + 7. 外交 + 8. 问题 -->
+        <div class="hoi4m-grid-2">
+            <section class="hoi4m-card">
+                <h3><i class="fa-solid fa-compass"></i> 6. 正在进行中的国策</h3>
+                ${activeFocus ? `
+                    <p><strong>${escapeHtml(activeFocus.title)}</strong></p>
+                    <p class="hoi4m-muted">${escapeHtml(activeFocus.effect || activeFocus.desc || '')}</p>
+                    <p>剩余 <strong>${Math.max(0, Math.round(activeFocus.days - (activeFocus.progressDays || 0)))}</strong> / ${activeFocus.days} 天</p>
+                    <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${Math.min(100, Math.round(((activeFocus.progressDays || 0) / Math.max(1, activeFocus.days)) * 100))}%"></div></div>
+                ` : '<p class="hoi4m-muted">当前未推进任何国策，请前往“国策树”页面点选或生成。</p>'}
+            </section>
+
+            <section class="hoi4m-card">
+                <h3><i class="fa-solid fa-handshake"></i> 7. 外交状态</h3>
+                ${renderDipGroup('当前盟友', 'allies', state.diplomacy.allies)}
+                ${renderDipGroup('竞争对手', 'rivals', state.diplomacy.rivals)}
+                ${renderDipGroup('交战国', 'atWar', state.diplomacy.atWar)}
+            </section>
+        </div>
+
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-triangle-exclamation"></i> 8. 国内面临的问题</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-issue">+ 添加问题</button>
+            </div>
+            <div class="hoi4m-list">
+                ${(state.issues || []).map((iss, i) => `
+                    <div class="hoi4m-row-item">
+                        <input class="hoi4m-input hoi4m-w-md" data-arr="issues" data-idx="${i}" data-k="title" value="${escapeHtml(iss.title)}" placeholder="问题标题" />
+                        <input class="hoi4m-input hoi4m-flex-1" data-arr="issues" data-idx="${i}" data-k="desc" value="${escapeHtml(iss.desc)}" placeholder="成因与影响" />
+                        <select class="hoi4m-select hoi4m-w-xs" data-arr="issues" data-idx="${i}" data-k="severity">
+                            <option value="low" ${iss.severity === 'low' ? 'selected' : ''}>轻度</option>
+                            <option value="medium" ${iss.severity === 'medium' ? 'selected' : ''}>中度</option>
+                            <option value="high" ${iss.severity === 'high' ? 'selected' : ''}>严重</option>
+                        </select>
+                        <button type="button" class="hoi4m-icon-btn" data-del="issues" data-idx="${i}">✕</button>
+                    </div>
+                `).join('') || '<p class="hoi4m-muted">当前社会安定，无突出国内问题</p>'}
+            </div>
+        </section>
+
+        <!-- 9. 当前内阁成员（固定6名） -->
+        <section class="hoi4m-card">
+            <h3><i class="fa-solid fa-users"></i> 9. 当前内阁成员（共 6 名）</h3>
+            <div class="hoi4m-grid-3">
+                ${(state.cabinet || []).map((c, i) => `
+                    <div class="hoi4m-subcard">
+                        <strong class="hoi4m-role-title">${escapeHtml(c.roleTitle)}</strong>
+                        <input class="hoi4m-input" data-arr="cabinet" data-idx="${i}" data-k="name" value="${escapeHtml(c.name)}" placeholder="姓名" />
+                        <input class="hoi4m-input hoi4m-input-pos" data-arr="cabinet" data-idx="${i}" data-k="positiveTrait" value="${escapeHtml(c.positiveTrait)}" placeholder="＋ 正面特质" />
+                        <input class="hoi4m-input hoi4m-input-neg" data-arr="cabinet" data-idx="${i}" data-k="negativeTrait" value="${escapeHtml(c.negativeTrait)}" placeholder="－ 负面特质" />
+                    </div>
+                `).join('')}
+            </div>
+        </section>
+
+        <!-- 10. 军工巨头 (MIO) -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-gears"></i> 10. 军工巨头（MIO 天赋树） ${mioLocked ? '<span class="hoi4m-badge hoi4m-badge-lock">未解锁</span>' : ''}</h3>
+                <div class="hoi4m-inline-group">
+                    ${mioLocked
+                        ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-unlock-mio">强制解锁军工巨头</button>`
+                        : `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-mio">+ 新增巨头</button>`}
+                </div>
+            </div>
+            ${mioLocked ? `<p class="hoi4m-muted">${escapeHtml(state.unlocks.mio.reason || '当前国家工业基础薄弱，暂无现代军工巨头体系。')}</p>` : `
+            <div class="hoi4m-grid-2">
+                ${(state.mios || []).map((m, mi) => `
+                    <div class="hoi4m-subcard">
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-flex-1" data-mio="${mi}" data-k="name" value="${escapeHtml(m.name)}" placeholder="巨头名称" />
+                            <span class="hoi4m-badge hoi4m-badge-accent">Lv.${m.level || 1}</span>
+                            <button type="button" class="hoi4m-icon-btn" data-del-mio="${mi}">✕</button>
+                        </div>
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-flex-1" data-mio="${mi}" data-k="specialty" value="${escapeHtml(m.specialty)}" placeholder="主营方向" />
+                            <span class="hoi4m-muted">资金 ${Math.round(m.funds || 0)} · XP ${Math.round(m.xp || 0)}/${m.xpToNext || 100}</span>
+                        </div>
+                        <div class="hoi4m-talent-list">
+                            ${(m.talents || []).map((t, ti) => {
+                                const canUnlock = !t.unlocked && (m.level || 1) >= (t.costLevel || 1);
+                                return `
+                                <div class="hoi4m-talent-node ${t.unlocked ? 'is-unlocked' : (canUnlock ? 'is-ready' : '')}">
+                                    <div>
+                                        <strong>${escapeHtml(t.name)}</strong> <small class="hoi4m-muted">[${escapeHtml(t.branch || '通用')} · 需 Lv.${t.costLevel || 2}]</small>
+                                        <div class="hoi4m-muted">${escapeHtml(t.effect)}</div>
+                                    </div>
+                                    <button type="button" class="hoi4m-btn hoi4m-btn-sm ${t.unlocked ? 'hoi4m-btn-ok' : 'hoi4m-btn-secondary'}" data-toggle-talent="${mi}:${ti}">
+                                        ${t.unlocked ? '已激活' : '解锁/切换'}
+                                    </button>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-add-talent="${mi}">+ 自定义天赋节点</button>
+                    </div>
+                `).join('') || '<p class="hoi4m-muted">暂无军工巨头，可点击“新增巨头”或重新 AI 填表。</p>'}
+            </div>`}
+        </section>
+    `;
+
+    // Generic dot-path binding
+    container.querySelectorAll('[data-bind]').forEach((el) => {
+        el.addEventListener('change', () => {
+            const path = el.getAttribute('data-bind').split('.');
+            let obj = state;
+            for (let i = 0; i < path.length - 1; i++) obj = obj[path[i]];
+            const key = path[path.length - 1];
+            if (el.dataset.bool) obj[key] = el.checked;
+            else if (el.dataset.num) obj[key] = toNumber(el.value, 0);
+            else obj[key] = el.value;
+            app.saveState();
+            app.refreshHeader();
+            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned') {
+                renderPage3Domestic(container, app);
+            }
+        });
+    });
+
+    const arrMap = {
+        spirits: state.overview.nationalSpirits,
+        branches: state.military.branches,
+        adv: state.military.advancedWeapons,
+        res: state.research.active,
+        doneTech: state.research.completed,
+        ops: state.espionage.operations,
+        issues: state.issues,
+        cabinet: state.cabinet,
+        allies: state.diplomacy.allies,
+        rivals: state.diplomacy.rivals,
+        atWar: state.diplomacy.atWar,
+    };
+
+    container.querySelectorAll('[data-arr]').forEach((el) => {
+        el.addEventListener('change', () => {
+            const list = arrMap[el.dataset.arr];
+            const item = list?.[Number(el.dataset.idx)];
+            if (!item) return;
+            item[el.dataset.k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
+            app.saveState();
+        });
+    });
+
+    container.querySelectorAll('[data-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const list = arrMap[btn.dataset.del];
+            if (!Array.isArray(list)) return;
+            list.splice(Number(btn.dataset.idx), 1);
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+
+    const addHandlers = [
+        ['#hoi4m-add-spirit', () => state.overview.nationalSpirits.push({ id: uid('sp'), name: '新国家精神', effect: '', type: 'mixed' })],
+        ['#hoi4m-add-branch', () => state.military.branches.push({ id: uid('br'), type: 'custom', name: '新军种/战区', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' })],
+        ['#hoi4m-add-adv', () => state.military.advancedWeapons.push({ id: uid('aw'), name: '新高级军备', desc: '' })],
+        ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
+        ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', type: '偷取科技', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
+        ['#hoi4m-add-issue', () => state.issues.push({ id: uid('iss'), title: '新国内问题', desc: '', severity: 'medium' })],
+        ['#hoi4m-add-mio', () => state.mios.push({
+            id: uid('mio'),
+            name: '新军工巨头',
+            specialty: '综合军工',
+            level: 1,
+            xp: 0,
+            xpToNext: 100,
+            funds: 100,
+            boundTo: '',
+            talents: [
+                { id: uid('tal'), name: '极致流水线降本增效', branch: '量产线', effect: '产量 +20%', unlocked: false, costLevel: 2 },
+                { id: uid('tal'), name: '精工重甲实验室', branch: '质量线', effect: '穿深与护甲 +15%', unlocked: false, costLevel: 2 },
+            ],
+        })],
+    ];
+    for (const [sel, fn] of addHandlers) {
+        container.querySelector(sel)?.addEventListener('click', () => {
+            fn();
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    }
+
+    container.querySelectorAll('[data-add-dip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const key = btn.dataset.addDip;
+            state.diplomacy[key].push({ id: uid('dip'), name: '国家名', note: '' });
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+
+    container.querySelector('#hoi4m-intel-upgrade')?.addEventListener('click', () => {
+        const up = state.espionage.upgradeProgress;
+        up.active = true;
+        up.civFactories = 10;
+        up.totalDays = 120;
+        up.progressDays = 0;
+        up.targetLevel = toNumber(state.espionage.agencyLevel, 1) + 1;
+        app.saveState();
+        showToast('已拨付 10 座民用工厂启动情报机构升级', 'success');
+        renderPage3Domestic(container, app);
+    });
+
+    container.querySelector('#hoi4m-unlock-nukes')?.addEventListener('click', () => {
+        state.unlocks.nukes.forceUnlocked = true;
+        app.saveState();
+        renderPage3Domestic(container, app);
+    });
+    container.querySelector('#hoi4m-unlock-mio')?.addEventListener('click', () => {
+        state.unlocks.mio.forceUnlocked = true;
+        app.saveState();
+        renderPage3Domestic(container, app);
+    });
+    container.querySelector('#hoi4m-p3-go-focus')?.addEventListener('click', () => app.navigate('focus'));
+
+    container.querySelectorAll('[data-mio]').forEach((el) => {
+        el.addEventListener('change', () => {
+            state.mios[Number(el.dataset.mio)][el.dataset.k] = el.value;
+            app.saveState();
+        });
+    });
+    container.querySelectorAll('[data-del-mio]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.mios.splice(Number(btn.dataset.delMio), 1);
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+    container.querySelectorAll('[data-toggle-talent]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const [mi, ti] = btn.dataset.toggleTalent.split(':').map(Number);
+            const t = state.mios[mi]?.talents?.[ti];
+            if (!t) return;
+            t.unlocked = !t.unlocked;
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+    container.querySelectorAll('[data-add-talent]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const mi = Number(btn.dataset.addTalent);
+            state.mios[mi].talents.push({ id: uid('tal'), name: '新天赋', branch: '量产线', effect: '产量 +10%', unlocked: false, costLevel: 2 });
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+}
+
+function renderDipGroup(label, key, list) {
+    return `
+        <div class="hoi4m-sub-section" style="margin-top:8px;">
+            <div class="hoi4m-card-head">
+                <strong>${label}</strong>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-add-dip="${key}">+ 添加</button>
+            </div>
+            <div class="hoi4m-list">
+                ${(list || []).map((x, i) => `
+                    <div class="hoi4m-row-item">
+                        <input class="hoi4m-input hoi4m-w-sm" data-arr="${key}" data-idx="${i}" data-k="name" value="${escapeHtml(x.name)}" placeholder="国家名" />
+                        <input class="hoi4m-input hoi4m-flex-1" data-arr="${key}" data-idx="${i}" data-k="note" value="${escapeHtml(x.note)}" placeholder="关系说明" />
+                        <button type="button" class="hoi4m-icon-btn" data-del="${key}" data-idx="${i}">✕</button>
+                    </div>
+                `).join('') || '<span class="hoi4m-muted">无</span>'}
+            </div>
+        </div>
+    `;
+}

@@ -1,0 +1,288 @@
+/**
+ * Page 2: Settings, DEFCON Mode, AI Country Initialization, Lorebook Sync & Snapshots
+ */
+
+import { initializeCountryFromAI, runTurnUpdateFromAI } from '../../actions.js';
+import { DEFCON_LEVELS } from '../../constants.js';
+import { advanceDays } from '../../engine.js';
+import { syncStateToLorebook } from '../../lorebook.js';
+import { createSnapshot, restoreSnapshot } from '../../state.js';
+import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
+
+export function renderPage2Settings(container, app) {
+    const state = app.state;
+    const s = state.settings;
+    const currentDefcon = DEFCON_LEVELS[s.defconLevel] || DEFCON_LEVELS[5];
+    const snaps = [...(state.snapshots || [])].reverse();
+
+    container.innerHTML = `
+        <div class="hoi4m-page-head">
+            <h2><i class="fa-solid fa-sliders"></i> 国家初始化与世界书设置</h2>
+            <p class="hoi4m-muted">输入要扮演的国家并发送格式提示词给 AI 自动填表；系统开关开启后，将以多条目结构化 Markdown 写入当前聊天的世界书，供主模型长期记忆。</p>
+        </div>
+
+        <div class="hoi4m-card">
+            <h3><i class="fa-solid fa-flag"></i> 开局填表与世界书同步</h3>
+            <div class="hoi4m-grid-2">
+                <div class="hoi4m-field">
+                    <label>想扮演的国家</label>
+                    <input type="text" class="hoi4m-input" id="hoi4m-set-country" value="${escapeHtml(s.countryName)}" placeholder="例如：美利坚合众国 / 中华人民共和国 / 日本" />
+                </div>
+                <div class="hoi4m-field">
+                    <label>剧本起始时间</label>
+                    <input type="text" class="hoi4m-input" id="hoi4m-set-date" value="${escapeHtml(s.scenarioDate)}" placeholder="例如：2026-01-01" />
+                </div>
+                <div class="hoi4m-field hoi4m-span-2">
+                    <label>补充背景要求（可选）</label>
+                    <textarea class="hoi4m-textarea" id="hoi4m-set-extra" rows="2" placeholder="例如：采用架空时间线、某条约未签署、强调2025年真实数据锚点等">${escapeHtml(s.extraPrompt)}</textarea>
+                </div>
+
+                <div class="hoi4m-field">
+                    <label>系统开关（写入聊天世界书）</label>
+                    <label class="hoi4m-switch">
+                        <input type="checkbox" id="hoi4m-set-enabled" ${s.enabled ? 'checked' : ''} />
+                        <span>${s.enabled ? '已开启：填表/更新后自动同步至聊天世界书' : '已关闭：不向世界书注入任何条目'}</span>
+                    </label>
+                </div>
+
+                <div class="hoi4m-field">
+                    <label>发送上下文条目数（最近 N 条消息）</label>
+                    <input type="number" class="hoi4m-input" id="hoi4m-set-ctx" min="0" max="100" value="${escapeHtml(s.contextMessages)}" />
+                </div>
+
+                <div class="hoi4m-field">
+                    <label>自动更新间隔回合数（0 = 关闭自动触发）</label>
+                    <input type="number" class="hoi4m-input" id="hoi4m-set-interval" min="0" max="100" value="${escapeHtml(s.autoUpdateInterval)}" />
+                    <small class="hoi4m-muted">当前已累计 <strong>${s.turnsSinceUpdate || 0}</strong> 回合未结算（到达后将静默调 API 并按 AI 判断天数推进）。</small>
+                </div>
+
+                <div class="hoi4m-field">
+                    <label>快捷推进天数（本地硬公式结算）</label>
+                    <div class="hoi4m-inline-group">
+                        <button type="button" class="hoi4m-btn hoi4m-btn-secondary" data-adv-days="1">+1 天</button>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-secondary" data-adv-days="7">+7 天</button>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-secondary" data-adv-days="30">+30 天</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hoi4m-action-bar">
+                <button type="button" class="hoi4m-btn hoi4m-btn-primary" id="hoi4m-btn-init-ai">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 初始化填表（页3+巨头+当前国策）
+                </button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-accent" id="hoi4m-btn-turn-update">
+                    <i class="fa-solid fa-rotate"></i> 立即读取聊天并结算回合
+                </button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-btn-sync-lore">
+                    <i class="fa-solid fa-book"></i> 手动同步世界书
+                </button>
+            </div>
+        </div>
+
+        <div class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-radiation"></i> 当前 AI 推演 DEFCON 戒备模式</h3>
+                <span class="hoi4m-badge" style="background:${currentDefcon.color}">${currentDefcon.code} ${currentDefcon.label}</span>
+            </div>
+            <div class="hoi4m-defcon-grid">
+                ${[5, 4, 3, 2, 1].map((lv) => {
+                    const d = DEFCON_LEVELS[lv];
+                    const active = Number(s.defconLevel) === lv;
+                    return `
+                        <button type="button" class="hoi4m-defcon-card ${active ? 'is-active' : ''}" data-defcon="${lv}" style="--defcon-color:${d.color}">
+                            <div class="hoi4m-defcon-title">${d.code} · ${d.label}</div>
+                            <div class="hoi4m-defcon-short">${escapeHtml(d.short)}</div>
+                        </button>
+                    `;
+                }).join('')}
+            </div>
+            <div class="hoi4m-defcon-preview">
+                <strong>当前注入世界书的 DEFCON 提示词：</strong>
+                <p>${escapeHtml(currentDefcon.prompt)}</p>
+            </div>
+        </div>
+
+        <div class="hoi4m-grid-2">
+            <div class="hoi4m-card">
+                <div class="hoi4m-card-head">
+                    <h3><i class="fa-solid fa-clock-rotate-left"></i> 存档快照（防 AI 改崩）</h3>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-btn-snap">新建快照</button>
+                </div>
+                <div class="hoi4m-snap-list">
+                    ${snaps.length === 0 ? '<p class="hoi4m-muted">暂无快照</p>' : snaps.map((sn) => `
+                        <div class="hoi4m-snap-item">
+                            <div>
+                                <strong>${escapeHtml(sn.label)}</strong>
+                                <small class="hoi4m-muted">${escapeHtml(sn.date)} · ${new Date(sn.savedAt).toLocaleString('zh-CN')}</small>
+                            </div>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-restore-snap="${escapeHtml(sn.id)}">回滚</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+
+            <div class="hoi4m-card">
+                <h3><i class="fa-solid fa-file-export"></i> 导入 / 导出 JSON 存档</h3>
+                <p class="hoi4m-muted">每个聊天独立存档；也可导出本地备份或迁移至其他聊天。</p>
+                <div class="hoi4m-action-bar">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-btn-export">
+                        <i class="fa-solid fa-download"></i> 导出当前存档 JSON
+                    </button>
+                    <label class="hoi4m-btn hoi4m-btn-secondary" style="cursor:pointer;">
+                        <i class="fa-solid fa-upload"></i> 导入 JSON
+                        <input type="file" id="hoi4m-file-import" accept=".json,application/json" style="display:none;" />
+                    </label>
+                </div>
+                ${s.lastUpdatedAt ? `<p class="hoi4m-muted" style="margin-top:8px;">最近更新：${new Date(s.lastUpdatedAt).toLocaleString('zh-CN')}</p>` : ''}
+            </div>
+        </div>
+    `;
+
+    const bindSetting = (id, fn) => {
+        container.querySelector(id)?.addEventListener('change', (e) => {
+            fn(e.target);
+            app.saveState();
+            app.refreshHeader();
+        });
+    };
+    bindSetting('#hoi4m-set-country', (el) => { s.countryName = el.value.trim(); });
+    bindSetting('#hoi4m-set-date', (el) => { s.scenarioDate = el.value.trim() || '2026-01-01'; });
+    bindSetting('#hoi4m-set-extra', (el) => { s.extraPrompt = el.value; });
+    bindSetting('#hoi4m-set-enabled', (el) => {
+        s.enabled = el.checked;
+        el.nextElementSibling.textContent = s.enabled ? '已开启：填表/更新后自动同步至聊天世界书' : '已关闭：不向世界书注入任何条目';
+    });
+    bindSetting('#hoi4m-set-ctx', (el) => { s.contextMessages = Math.max(0, Number(el.value) || 0); });
+    bindSetting('#hoi4m-set-interval', (el) => { s.autoUpdateInterval = Math.max(0, Number(el.value) || 0); });
+
+    container.querySelectorAll('[data-defcon]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            s.defconLevel = Number(btn.getAttribute('data-defcon'));
+            app.saveState({ immediate: true });
+            app.refreshHeader();
+            renderPage2Settings(container, app);
+            showToast(`已切换至 ${DEFCON_LEVELS[s.defconLevel].code} · ${DEFCON_LEVELS[s.defconLevel].label}`, 'info');
+        });
+    });
+
+    container.querySelectorAll('[data-adv-days]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const days = Number(btn.getAttribute('data-adv-days'));
+            const summary = advanceDays(state, days);
+            app.saveState({ immediate: true });
+            app.refreshHeader();
+            app.handleAlerts(summary.alerts);
+            showToast(`已推进 ${days} 天 → ${summary.newDate}${summary.events.length ? '｜' + summary.events.slice(0, 2).join('、') : ''}`, 'success', 4200);
+            renderPage2Settings(container, app);
+        });
+    });
+
+    container.querySelector('#hoi4m-btn-init-ai')?.addEventListener('click', async (e) => {
+        s.countryName = container.querySelector('#hoi4m-set-country').value.trim();
+        s.scenarioDate = container.querySelector('#hoi4m-set-date').value.trim() || '2026-01-01';
+        s.extraPrompt = container.querySelector('#hoi4m-set-extra').value;
+        app.saveState({ immediate: true });
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 正在填表...';
+        try {
+            const { loreResult } = await initializeCountryFromAI(app);
+            app.refreshHeader();
+            showToast(
+                loreResult.skipped
+                    ? `已完成【${state.overview.countryName}】填表（系统开关关闭，未写入世界书）`
+                    : `填表完成并同步至世界书「${loreResult.bookName}」(${loreResult.totalEntries} 条)`,
+                'success',
+                4800,
+            );
+            app.navigate('domestic');
+        } catch (err) {
+            showToast(`初始化失败：${err.message}`, 'error', 5200);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-btn-turn-update')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在结算...';
+        try {
+            const res = await runTurnUpdateFromAI(app, { silent: false });
+            app.refreshHeader();
+            app.handleAlerts(res.advSummary?.alerts || []);
+            showToast(`已结算 +${res.daysPassed} 天：${res.summary || '状态已更新'}`, 'success', 4800);
+            renderPage2Settings(container, app);
+        } catch (err) {
+            showToast(`回合结算失败：${err.message}`, 'error', 5200);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-btn-sync-lore')?.addEventListener('click', async () => {
+        try {
+            const res = await syncStateToLorebook(state);
+            if (res.skipped) showToast(res.reason, 'warning');
+            else showToast(`已同步至世界书「${res.bookName}」（新建 ${res.createdCount} / 更新 ${res.updatedCount}）`, 'success');
+        } catch (err) {
+            showToast(`同步失败：${err.message}`, 'error');
+        }
+    });
+
+    container.querySelector('#hoi4m-btn-snap')?.addEventListener('click', () => {
+        createSnapshot(state, `手动快照 (${state.overview?.date || ''})`);
+        app.saveState({ immediate: true });
+        renderPage2Settings(container, app);
+        showToast('已创建存档快照', 'success');
+    });
+
+    container.querySelectorAll('[data-restore-snap]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const ok = await showModal({
+                title: '确认回滚快照',
+                bodyHtml: '<p>将当前国家状态恢复至所选快照，未保存的更改将被覆盖。</p>',
+                buttons: [
+                    { label: '取消', value: false, variant: 'secondary' },
+                    { label: '确认回滚', value: true, variant: 'danger' },
+                ],
+            });
+            if (!ok) return;
+            const restored = restoreSnapshot(state, btn.getAttribute('data-restore-snap'));
+            if (restored) {
+                app.replaceState(restored);
+                showToast('已回滚至所选快照', 'success');
+                renderPage2Settings(container, app);
+            }
+        });
+    });
+
+    container.querySelector('#hoi4m-btn-export')?.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `HOI4_${(state.overview?.countryName || 'save').replace(/\s+/g, '_')}_${state.overview?.date || ''}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('已导出 JSON 存档', 'success');
+    });
+
+    container.querySelector('#hoi4m-file-import')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const json = JSON.parse(text);
+            app.replaceState(json);
+            showToast('已导入存档 JSON', 'success');
+            renderPage2Settings(container, app);
+        } catch (err) {
+            showToast(`导入失败：${err.message}`, 'error');
+        }
+    });
+}

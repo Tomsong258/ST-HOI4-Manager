@@ -1,0 +1,228 @@
+/**
+ * Page 6: Civilian Factory Construction, Megaprojects & Military Production Lines
+ */
+
+import { MEGAPROJECT_PRESETS } from '../../constants.js';
+import { getFactoryUsage, getMioModifier } from '../../engine.js';
+import { addHistoryLog } from '../../state.js';
+import { deepClone, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
+
+export function renderPage6Industry(container, app) {
+    const state = app.state;
+    const usage = getFactoryUsage(state);
+
+    container.innerHTML = `
+        <div class="hoi4m-page-head">
+            <h2><i class="fa-solid fa-city"></i> 民用工程、超级工程与军工生产</h2>
+            <p class="hoi4m-muted">直接联动页面 3 的可用民工/军工总数、页面 5 的装备图纸与页面 3 的军工巨头天赋树；随时间推进自动结算进度、产出与巨头经验。</p>
+        </div>
+
+        <div class="hoi4m-grid-2">
+            <div class="hoi4m-card hoi4m-kpi-card">
+                <div class="hoi4m-kpi-label">民用工厂占用（含情报机构升级 ${usage.intelCiv} 座）</div>
+                <div class="hoi4m-kpi-value">
+                    <span>${usage.usedCiv} / ${usage.totalCiv}</span>
+                    <small class="${usage.freeCiv < 0 ? 'hoi4m-text-danger' : 'hoi4m-text-ok'}">空闲 ${usage.freeCiv}</small>
+                </div>
+                <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${Math.min(100, usage.totalCiv > 0 ? Math.round((usage.usedCiv / usage.totalCiv) * 100) : 0)}%;background:${usage.freeCiv < 0 ? '#c93838' : '#4d9c6c'}"></div></div>
+            </div>
+            <div class="hoi4m-card hoi4m-kpi-card">
+                <div class="hoi4m-kpi-label">军用工厂占用</div>
+                <div class="hoi4m-kpi-value">
+                    <span>${usage.usedMil} / ${usage.totalMil}</span>
+                    <small class="${usage.freeMil < 0 ? 'hoi4m-text-danger' : 'hoi4m-text-ok'}">空闲 ${usage.freeMil}</small>
+                </div>
+                <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${Math.min(100, usage.totalMil > 0 ? Math.round((usage.usedMil / usage.totalMil) * 100) : 0)}%;background:${usage.freeMil < 0 ? '#c93838' : '#d4a63a'}"></div></div>
+            </div>
+        </div>
+
+        <!-- 国家级超级工程预设 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-monument"></i> 国家级超级工程立项</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建普通民用工程</button>
+            </div>
+            <div class="hoi4m-grid-4">
+                ${MEGAPROJECT_PRESETS.map((p, i) => `
+                    <div class="hoi4m-subcard hoi4m-mega-card">
+                        <strong>${escapeHtml(p.name)}</strong>
+                        <small class="hoi4m-muted">需民工 ${p.civFactories} ｜ 需 PP ${p.ppCost} ｜ ${p.totalDays} 天</small>
+                        <p class="hoi4m-muted" style="font-size:12px;">${escapeHtml(p.buff)}</p>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" data-start-mega="${i}">立项开工</button>
+                    </div>
+                `).join('')}
+            </div>
+        </section>
+
+        <!-- 当前民用建筑与超级工程列表 -->
+        <section class="hoi4m-card">
+            <h3><i class="fa-solid fa-helmet-safety"></i> 进行中 / 已竣工民用与超级工程</h3>
+            <div class="hoi4m-list">
+                ${(state.industry.civilianProjects || []).map((p, i) => {
+                    const pct = Math.min(100, Math.round((toNumber(p.progressDays) / Math.max(1, toNumber(p.totalDays, 180))) * 100));
+                    return `
+                    <div class="hoi4m-subcard">
+                        <div class="hoi4m-row-item">
+                            <span class="hoi4m-badge ${p.type === 'megaproject' ? 'hoi4m-badge-accent' : ''}">${p.type === 'megaproject' ? '超级工程' : '民用工程'}</span>
+                            <input class="hoi4m-input hoi4m-w-md" data-proj="${i}" data-k="name" value="${escapeHtml(p.name)}" />
+                            <label class="hoi4m-inline-label">民工 <input type="number" min="0" class="hoi4m-input hoi4m-w-xs" data-proj="${i}" data-k="civFactories" data-num="1" value="${escapeHtml(p.civFactories)}" /></label>
+                            <label class="hoi4m-inline-label">进度 <input type="number" min="0" class="hoi4m-input hoi4m-w-xs" data-proj="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(p.progressDays || 0))}" /> / <input type="number" min="1" class="hoi4m-input hoi4m-w-xs" data-proj="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(p.totalDays)}" /> 天</label>
+                            <span class="hoi4m-badge ${p.status === 'completed' ? 'hoi4m-badge-ok' : ''}">${p.status === 'completed' ? '已竣工' : `${pct}%`}</span>
+                            <button type="button" class="hoi4m-icon-btn" data-del-proj="${i}">✕</button>
+                        </div>
+                        <input class="hoi4m-input" data-proj="${i}" data-k="buff" value="${escapeHtml(p.buff || '')}" placeholder="竣工后增益 Buff 说明" />
+                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
+                    </div>`;
+                }).join('') || '<p class="hoi4m-muted">暂无民用建筑或超级工程</p>'}
+            </div>
+            ${(state.industry.completedBuffs || []).length ? `
+                <div class="hoi4m-sub-section">
+                    <strong>已生效国家工程 Buff：</strong>
+                    <ul>${state.industry.completedBuffs.map((b) => `<li class="hoi4m-text-ok">${escapeHtml(b)}</li>`).join('')}</ul>
+                </div>` : ''}
+        </section>
+
+        <!-- 军工生产线 -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-gun"></i> 军工生产线</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-ind-add-mil">+ 新增军工生产线</button>
+            </div>
+            <div class="hoi4m-list">
+                ${(state.industry.militaryLines || []).map((line, i) => {
+                    const mio = (state.mios || []).find((m) => m.id === line.mioId);
+                    const mioMod = getMioModifier(mio);
+                    return `
+                    <div class="hoi4m-subcard">
+                        <div class="hoi4m-row-item">
+                            <select class="hoi4m-select hoi4m-w-md" data-line="${i}" data-k="blueprintId">
+                                <option value="">（自定义/未绑定图纸）</option>
+                                ${(state.designer.blueprints || []).map((bp) => `<option value="${escapeHtml(bp.id)}" ${line.blueprintId === bp.id ? 'selected' : ''}>${escapeHtml(bp.name)}</option>`).join('')}
+                            </select>
+                            <input class="hoi4m-input hoi4m-w-sm" data-line="${i}" data-k="blueprintName" value="${escapeHtml(line.blueprintName)}" placeholder="产出型号名" />
+                            <label class="hoi4m-inline-label">军工 <input type="number" min="0" class="hoi4m-input hoi4m-w-xs" data-line="${i}" data-k="milFactories" data-num="1" value="${escapeHtml(line.milFactories)}" /></label>
+                            <select class="hoi4m-select hoi4m-w-sm" data-line="${i}" data-k="mioId">
+                                <option value="">不绑定巨头</option>
+                                ${(state.mios || []).map((m) => `<option value="${escapeHtml(m.id)}" ${line.mioId === m.id ? 'selected' : ''}>${escapeHtml(m.name)} (Lv.${m.level || 1})</option>`).join('')}
+                            </select>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm ${line.status === 'active' ? 'hoi4m-btn-ok' : 'hoi4m-btn-secondary'}" data-toggle-line="${i}">${line.status === 'active' ? '生产中' : '已暂停'}</button>
+                            <button type="button" class="hoi4m-icon-btn" data-del-line="${i}">✕</button>
+                        </div>
+                        <small class="hoi4m-muted">累计已产出：<strong>${line.totalProduced || 0}</strong> ｜ 当前产线巨头加成：产量 +${mioMod.outputPct}% / 性能 +${mioMod.statsPct}%</small>
+                    </div>`;
+                }).join('') || '<p class="hoi4m-muted">暂无军工生产线，可点击上方新增或从“装备设计”页一键下发。</p>'}
+            </div>
+        </section>
+    `;
+
+    container.querySelectorAll('[data-start-mega]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const preset = deepClone(MEGAPROJECT_PRESETS[Number(btn.dataset.startMega)]);
+            if (!preset) return;
+            const pp = toNumber(state.overview.politicalPower, 0);
+            if (pp < preset.ppCost) {
+                showToast(`政治点数不足（需要 ${preset.ppCost} PP，当前 ${pp}）`, 'warning');
+                return;
+            }
+            state.overview.politicalPower = Number((pp - preset.ppCost).toFixed(1));
+            state.industry.civilianProjects.unshift({
+                id: uid('proj'),
+                ...preset,
+                progressDays: 0,
+                status: 'active',
+                notes: '',
+            });
+            addHistoryLog(state, `立项超级工程【${preset.name}】（占用 ${preset.civFactories} 民工，消耗 ${preset.ppCost} PP）`, 'industry');
+            app.saveState({ immediate: true });
+            app.refreshHeader();
+            showToast(`已立项：${preset.name}`, 'success');
+            renderPage6Industry(container, app);
+        });
+    });
+
+    container.querySelector('#hoi4m-ind-add-civ')?.addEventListener('click', () => {
+        state.industry.civilianProjects.unshift({
+            id: uid('proj'),
+            name: '新建基础设施/民用工厂集群',
+            type: 'civilian',
+            civFactories: 15,
+            ppCost: 0,
+            totalDays: 180,
+            progressDays: 0,
+            status: 'active',
+            buff: '提升地区产能与就业',
+            notes: '',
+        });
+        app.saveState();
+        renderPage6Industry(container, app);
+    });
+
+    container.querySelector('#hoi4m-ind-add-mil')?.addEventListener('click', () => {
+        const firstBp = state.designer.blueprints?.[0];
+        state.industry.militaryLines.push({
+            id: uid('line'),
+            blueprintId: firstBp?.id || '',
+            blueprintName: firstBp?.name || '常规军备',
+            category: firstBp?.category || 'infantry',
+            milFactories: 5,
+            mioId: state.mios?.[0]?.id || '',
+            totalProduced: 0,
+            unitProgress: 0,
+            status: 'active',
+            notes: '',
+        });
+        app.saveState();
+        renderPage6Industry(container, app);
+    });
+
+    container.querySelectorAll('[data-proj]').forEach((el) => {
+        el.addEventListener('change', () => {
+            const p = state.industry.civilianProjects[Number(el.dataset.proj)];
+            if (!p) return;
+            p[el.dataset.k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
+            if (p.progressDays >= p.totalDays) p.status = 'completed';
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+    container.querySelectorAll('[data-del-proj]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.industry.civilianProjects.splice(Number(btn.dataset.delProj), 1);
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+
+    container.querySelectorAll('[data-line]').forEach((el) => {
+        el.addEventListener('change', () => {
+            const line = state.industry.militaryLines[Number(el.dataset.line)];
+            if (!line) return;
+            const k = el.dataset.k;
+            line[k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
+            if (k === 'blueprintId') {
+                const bp = state.designer.blueprints.find((b) => b.id === el.value);
+                if (bp) {
+                    line.blueprintName = bp.name;
+                    line.category = bp.category;
+                }
+            }
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+    container.querySelectorAll('[data-toggle-line]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const line = state.industry.militaryLines[Number(btn.dataset.toggleLine)];
+            if (line) line.status = line.status === 'active' ? 'paused' : 'active';
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+    container.querySelectorAll('[data-del-line]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.industry.militaryLines.splice(Number(btn.dataset.delLine), 1);
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+}

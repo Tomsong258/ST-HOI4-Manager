@@ -1,0 +1,333 @@
+/**
+ * ST-HOI4-Manager - State schema, per-chat persistence, and global settings
+ */
+
+import {
+    CABINET_ROLES,
+    DEFAULT_GLOBAL_SETTINGS,
+    EXTENSION_ID,
+    GLOBAL_SETTINGS_KEY,
+    MAX_SNAPSHOTS,
+    STORAGE_PREFIX,
+} from './constants.js';
+import { deepClone, uid } from './utils/dom.js';
+
+export function getSTContext() {
+    try {
+        if (typeof SillyTavern !== 'undefined' && typeof SillyTavern.getContext === 'function') {
+            return SillyTavern.getContext();
+        }
+    } catch {
+        // Fallback when running outside SillyTavern (e.g., local test)
+    }
+    return null;
+}
+
+export function createEmptyCabinet() {
+    return CABINET_ROLES.map((role) => ({
+        roleKey: role.key,
+        roleTitle: role.title,
+        name: '',
+        positiveTrait: '',
+        negativeTrait: '',
+        notes: '',
+    }));
+}
+
+export function createDefaultState() {
+    return {
+        version: 1,
+        initialized: false,
+        settings: {
+            enabled: true, // 系统开关：是否写入/更新当前聊天世界书
+            countryName: '',
+            scenarioDate: '2026-01-01',
+            extraPrompt: '',
+            contextMessages: 10,
+            autoUpdateInterval: 5, // 0 表示关闭自动更新
+            defconLevel: 5, // 5 ~ 1
+            turnsSinceUpdate: 0,
+            lastUpdatedAt: null,
+        },
+        overview: {
+            countryName: '',
+            date: '2026-01-01',
+            leader: '',
+            government: '',
+            rulingParty: '',
+            ideology: '',
+            stability: 60, // 0-100
+            warSupport: 40, // 0-100
+            politicalPower: 50,
+            nationalSpirits: [], // [{ id, name, effect, type: 'pos'|'neg'|'mixed' }]
+        },
+        economy: {
+            gdp: '',
+            gdpNote: '',
+            civilianFactories: 0,
+            militaryFactories: 0,
+            industrialLevel: '工业化国家',
+            economyState: '稳健增长',
+            growthRate: '',
+            debtRatio: '',
+            notes: '',
+        },
+        military: {
+            branches: [
+                { id: uid('br'), type: 'army', name: '陆军集团军群', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
+                { id: uid('br'), type: 'navy', name: '海军舰队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
+                { id: uid('br'), type: 'air', name: '空军编队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
+                { id: uid('br'), type: 'space', name: '太空军', composition: '无', personnel: '无', training: '基础训练', equipmentLevel: '无', notes: '' },
+            ],
+            advancedWeapons: [], // [{ id, name, desc }]
+            nukes: {
+                status: '无核国家（0）', // '已部署' | '待部署' | '无核国家（0）'
+                warheads: 0,
+                sanctioned: false,
+                sanctionNote: '',
+            },
+        },
+        research: {
+            totalSlots: 4,
+            speedBonusPct: 0,
+            active: [], // [{ id, name, category, totalDays, progressDays, mioId, desc }]
+            completed: [], // [{ id, name, category, completedDate, effect }]
+        },
+        espionage: {
+            agencyName: '',
+            agencyLevel: 1, // 1-5
+            availableSpies: 1,
+            focus: '反间谍与情报搜集',
+            enemyActions: '',
+            upgradeProgress: {
+                active: false,
+                civFactories: 0,
+                totalDays: 120,
+                progressDays: 0,
+                targetLevel: 2,
+            },
+            operations: [], // [{ id, target, type: 'steal_tech'|'recon'|'ideology'|'protect_vip'|'sabotage', spyCount, status, progressDays, totalDays, note }]
+        },
+        diplomacy: {
+            allies: [], // [{ id, name, note }]
+            rivals: [],
+            atWar: [],
+        },
+        issues: [], // [{ id, title, desc, severity: 'low'|'medium'|'high' }]
+        cabinet: createEmptyCabinet(),
+        mios: [],
+        // mio item: { id, name, specialty, level, xp, xpToNext, funds, boundTo, talents: [{ id, name, branch, effect, unlocked, costLevel }] }
+        focusTree: {
+            activeTree: 'main', // 'main' | 'hidden'
+            activeFocusId: null,
+            socialRift: 0, // 0 - 100
+            riftWarningShown60: false,
+            civilWar: {
+                status: 'none', // 'none' | 'active' | 'won' | 'lost'
+                note: '',
+            },
+            hiddenTreeUnlocked: false,
+            hiddenTreeReason: '',
+            hiddenTreeName: '',
+            nodes: [],
+            // node: { id, tree: 'main'|'hidden', branch, title, desc, effect, days, progressDays, status: 'locked'|'available'|'active'|'completed'|'bypassed', prereqIds: [], exclusiveIds: [], isCritical: false, criticalEvent: { title, desc, ppCost, riftIncrease, resolved: false }, x, y }
+            hiddenNodes: [],
+            pendingEvent: null, // { nodeId, title, desc, ppCost, riftIncrease }
+        },
+        designer: {
+            blueprints: [],
+            // blueprint: { id, name, category: 'infantry'|'tank'|'navy'|'aircraft', modules: [{ slot, name, desc }], stats: { attack, defense, armor, piercing, icCost, productionSpeed }, notes }
+        },
+        industry: {
+            civilianProjects: [],
+            // { id, name, type: 'civilian'|'megaproject', civFactories, ppCost, totalDays, progressDays, status: 'active'|'completed', buff, notes }
+            militaryLines: [],
+            // { id, blueprintId, blueprintName, category, milFactories, mioId, dailyProgress, totalProduced, unitProgress, status: 'active'|'paused', notes }
+            completedBuffs: [], // string[]
+        },
+        space: {
+            unlocked: false,
+            forceUnlocked: false,
+            lockReason: '',
+            rockets: [], // [{ id, name, payloadTons, reusability, thrust, reliability, desc }]
+            probes: [], // [{ id, name, type, massTons, instruments, desc }]
+            missions: [], // [{ id, name, rocketId, probeId, target, goal, totalDays, progressDays, status: 'planned'|'active'|'completed', rewardType: 'research_bonus'|'outpost', rewardValue, rewardNote }]
+            outposts: [], // [{ id, name, body, establishedDate, effect }]
+            researchBonusPct: 0,
+        },
+        unlocks: {
+            mio: { unlocked: true, forceUnlocked: false, reason: '' },
+            nukes: { unlocked: true, forceUnlocked: false, reason: '' },
+            space: { unlocked: true, forceUnlocked: false, reason: '' },
+        },
+        historyLog: [], // [{ id, date, text, type }]
+        snapshots: [], // [{ id, label, savedAt, date, data }]
+    };
+}
+
+export function normalizeState(raw) {
+    const base = createDefaultState();
+    if (!raw || typeof raw !== 'object') return base;
+    const merged = deepMerge(base, raw);
+    if (!Array.isArray(merged.cabinet) || merged.cabinet.length !== 6) {
+        const existing = Array.isArray(merged.cabinet) ? merged.cabinet : [];
+        merged.cabinet = CABINET_ROLES.map((role) => {
+            const match = existing.find((c) => c.roleKey === role.key || c.roleTitle === role.title);
+            return {
+                roleKey: role.key,
+                roleTitle: role.title,
+                name: match?.name || '',
+                positiveTrait: match?.positiveTrait || '',
+                negativeTrait: match?.negativeTrait || '',
+                notes: match?.notes || '',
+            };
+        });
+    }
+    if (!merged.focusTree.nodes) merged.focusTree.nodes = [];
+    if (!merged.focusTree.hiddenNodes) merged.focusTree.hiddenNodes = [];
+    if (!Array.isArray(merged.snapshots)) merged.snapshots = [];
+    if (!Array.isArray(merged.historyLog)) merged.historyLog = [];
+    return merged;
+}
+
+function deepMerge(target, source) {
+    if (Array.isArray(source)) return deepClone(source);
+    if (source && typeof source === 'object') {
+        const out = { ...target };
+        for (const key of Object.keys(source)) {
+            if (source[key] === undefined) continue;
+            if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key]) && target?.[key] && typeof target[key] === 'object' && !Array.isArray(target[key])) {
+                out[key] = deepMerge(target[key], source[key]);
+            } else {
+                out[key] = deepClone(source[key]);
+            }
+        }
+        return out;
+    }
+    return source ?? target;
+}
+
+export function getActiveChatKey() {
+    const ctx = getSTContext();
+    if (ctx?.chatId) return String(ctx.chatId);
+    if (ctx?.groupId) return `group_${ctx.groupId}`;
+    return 'default_local_chat';
+}
+
+export function loadGlobalSettings() {
+    const ctx = getSTContext();
+    let stored = ctx?.extensionSettings?.[EXTENSION_ID];
+    if (!stored) {
+        try {
+            const txt = localStorage.getItem(GLOBAL_SETTINGS_KEY);
+            if (txt) stored = JSON.parse(txt);
+        } catch {
+            // ignore
+        }
+    }
+    return deepMerge(deepClone(DEFAULT_GLOBAL_SETTINGS), stored || {});
+}
+
+export function saveGlobalSettings(settings) {
+    const ctx = getSTContext();
+    if (ctx?.extensionSettings) {
+        ctx.extensionSettings[EXTENSION_ID] = deepClone(settings);
+        if (typeof ctx.saveSettingsDebounced === 'function') {
+            ctx.saveSettingsDebounced();
+        }
+    }
+    try {
+        localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+        // ignore quota errors
+    }
+}
+
+export function loadChatState() {
+    const ctx = getSTContext();
+    const meta = ctx?.chatMetadata || ctx?.chat_metadata;
+    if (meta && meta[EXTENSION_ID]) {
+        return normalizeState(meta[EXTENSION_ID]);
+    }
+    try {
+        const txt = localStorage.getItem(STORAGE_PREFIX + getActiveChatKey());
+        if (txt) return normalizeState(JSON.parse(txt));
+    } catch {
+        // ignore
+    }
+    return createDefaultState();
+}
+
+let saveTimer = null;
+export function saveChatState(state, { immediate = false } = {}) {
+    const key = STORAGE_PREFIX + getActiveChatKey();
+    const persist = () => {
+        const ctx = getSTContext();
+        const meta = ctx?.chatMetadata || ctx?.chat_metadata;
+        const copy = deepClone(state);
+        // Keep snapshots bounded so chat metadata stays light
+        if (Array.isArray(copy.snapshots) && copy.snapshots.length > MAX_SNAPSHOTS) {
+            copy.snapshots = copy.snapshots.slice(-MAX_SNAPSHOTS);
+        }
+        if (meta) {
+            meta[EXTENSION_ID] = copy;
+            if (typeof ctx.saveMetadata === 'function') {
+                Promise.resolve(ctx.saveMetadata()).catch(() => {});
+            } else if (typeof ctx.saveChat === 'function') {
+                Promise.resolve(ctx.saveChat()).catch(() => {});
+            }
+        }
+        try {
+            localStorage.setItem(key, JSON.stringify(copy));
+        } catch {
+            // ignore quota errors
+        }
+    };
+    if (immediate) {
+        clearTimeout(saveTimer);
+        persist();
+        return;
+    }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 250);
+}
+
+export function createSnapshot(state, label = '手动快照') {
+    const { snapshots: _ignore, ...dataWithoutSnapshots } = state;
+    const snap = {
+        id: uid('snap'),
+        label,
+        savedAt: new Date().toISOString(),
+        date: state.overview?.date || state.settings?.scenarioDate || '',
+        data: deepClone(dataWithoutSnapshots),
+    };
+    if (!Array.isArray(state.snapshots)) state.snapshots = [];
+    state.snapshots.push(snap);
+    if (state.snapshots.length > MAX_SNAPSHOTS) {
+        state.snapshots = state.snapshots.slice(-MAX_SNAPSHOTS);
+    }
+    return snap;
+}
+
+export function restoreSnapshot(state, snapshotId) {
+    const snap = (state.snapshots || []).find((s) => s.id === snapshotId);
+    if (!snap) return null;
+    const keepSnapshots = deepClone(state.snapshots);
+    const restored = normalizeState(snap.data);
+    restored.snapshots = keepSnapshots;
+    return restored;
+}
+
+export function addHistoryLog(state, text, type = 'info') {
+    if (!text) return;
+    if (!Array.isArray(state.historyLog)) state.historyLog = [];
+    state.historyLog.unshift({
+        id: uid('log'),
+        date: state.overview?.date || '',
+        text,
+        type,
+    });
+    if (state.historyLog.length > 60) {
+        state.historyLog = state.historyLog.slice(0, 60);
+    }
+}

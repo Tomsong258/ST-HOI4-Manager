@@ -1,0 +1,341 @@
+/**
+ * ST-HOI4-Manager - Deterministic local hard-formula engine
+ * Handles factory balance, day advancement, focus/research/construction/production/space progress,
+ * MIO XP/level-up, and social rift / civil war thresholds.
+ */
+
+import { addDaysToDate, clamp, toNumber, uid } from './utils/dom.js';
+import { addHistoryLog } from './state.js';
+
+export function getFactoryUsage(state) {
+    const totalCiv = Math.max(0, toNumber(state.economy?.civilianFactories, 0));
+    const totalMil = Math.max(0, toNumber(state.economy?.militaryFactories, 0));
+
+    const projectCiv = (state.industry?.civilianProjects || [])
+        .filter((p) => p.status === 'active')
+        .reduce((sum, p) => sum + Math.max(0, toNumber(p.civFactories, 0)), 0);
+
+    const intelCiv = state.espionage?.upgradeProgress?.active
+        ? Math.max(0, toNumber(state.espionage.upgradeProgress.civFactories, 0))
+        : 0;
+
+    const usedCiv = projectCiv + intelCiv;
+    const freeCiv = totalCiv - usedCiv;
+
+    const usedMil = (state.industry?.militaryLines || [])
+        .filter((l) => l.status === 'active')
+        .reduce((sum, l) => sum + Math.max(0, toNumber(l.milFactories, 0)), 0);
+    const freeMil = totalMil - usedMil;
+
+    return { totalCiv, projectCiv, intelCiv, usedCiv, freeCiv, totalMil, usedMil, freeMil };
+}
+
+export function getCurrentFocusNode(state) {
+    const ft = state.focusTree || {};
+    const list = ft.activeTree === 'hidden' ? (ft.hiddenNodes || []) : (ft.nodes || []);
+    return list.find((n) => n.id === ft.activeFocusId) || null;
+}
+
+export function getActiveFocusList(state) {
+    return state.focusTree?.activeTree === 'hidden'
+        ? (state.focusTree.hiddenNodes || [])
+        : (state.focusTree.nodes || []);
+}
+
+export function recomputeFocusAvailability(state) {
+    const nodes = getActiveFocusList(state);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const lockedByCivilWar = state.focusTree?.civilWar?.status === 'lost';
+
+    for (const node of nodes) {
+        if (node.status === 'completed' || node.status === 'bypassed') continue;
+        if (lockedByCivilWar) {
+            node.status = 'locked';
+            continue;
+        }
+        if (state.focusTree.activeFocusId === node.id) {
+            node.status = 'active';
+            continue;
+        }
+        const prereqs = Array.isArray(node.prereqIds) ? node.prereqIds : [];
+        const prereqOk = prereqs.length === 0 || prereqs.every((pid) => {
+            const p = byId.get(pid);
+            return p && (p.status === 'completed' || p.status === 'bypassed');
+        });
+        const exclOk = !(Array.isArray(node.exclusiveIds) && node.exclusiveIds.some((eid) => {
+            const e = byId.get(eid);
+            return e && (e.status === 'completed' || e.status === 'active');
+        }));
+        node.status = prereqOk && exclOk ? 'available' : 'locked';
+    }
+}
+
+export function getTotalResearchSpeedBonus(state) {
+    const base = toNumber(state.research?.speedBonusPct, 0);
+    const space = toNumber(state.space?.researchBonusPct, 0);
+    return base + space;
+}
+
+export function getMioModifier(mio) {
+    if (!mio) return { outputPct: 0, researchPct: 0, statsPct: 0 };
+    const unlocked = (mio.talents || []).filter((t) => t.unlocked);
+    let outputPct = 0;
+    let researchPct = 0;
+    let statsPct = 0;
+    for (const t of unlocked) {
+        const txt = `${t.name || ''} ${t.effect || ''}`;
+        const pct = extractPct(txt);
+        if (/产量|产能|效率|降本/.test(txt)) outputPct += pct || 10;
+        if (/科研|研究|速度/.test(txt)) researchPct += pct || 8;
+        if (/穿深|护甲|攻击|性能|精工|防御/.test(txt)) statsPct += pct || 10;
+    }
+    return { outputPct, researchPct, statsPct };
+}
+
+function extractPct(text) {
+    const m = String(text).match(/[+＋]?\s*(\d+(?:\.\d+)?)\s*%/);
+    return m ? Number(m[1]) : 0;
+}
+
+function grantMioXp(mio, xpGain, fundsGain, events) {
+    if (!mio) return;
+    mio.xp = toNumber(mio.xp, 0) + xpGain;
+    mio.funds = toNumber(mio.funds, 0) + fundsGain;
+    let threshold = Math.max(50, toNumber(mio.xpToNext, 100));
+    while (mio.xp >= threshold) {
+        mio.xp -= threshold;
+        mio.level = toNumber(mio.level, 1) + 1;
+        threshold = Math.round(100 + (mio.level - 1) * 60);
+        mio.xpToNext = threshold;
+        events.push(`军工巨头【${mio.name}】升至 Lv.${mio.level}，可解锁新天赋！`);
+    }
+}
+
+export function applySocialRiftChange(state, delta) {
+    const ft = state.focusTree;
+    const prev = clamp(ft.socialRift, 0, 100);
+    const next = clamp(prev + toNumber(delta, 0), 0, 100);
+    ft.socialRift = next;
+
+    const notifications = [];
+    if (ft.civilWar?.status === 'won') {
+        return notifications;
+    }
+    if (next >= 60 && prev < 60 && ft.civilWar?.status === 'none') {
+        ft.riftWarningShown60 = true;
+        notifications.push({
+            type: 'warning',
+            code: 'rift_60',
+            title: '社会撕裂度警告 (≥60%)',
+            message: '社会撕裂程度已达到高危区间！全国各地开始频繁出现罢工、罢课与军队拒绝执行命令现象。',
+        });
+        addHistoryLog(state, '社会撕裂度突破 60%，国内出现罢工与抗命潮。', 'warning');
+    }
+    if (next >= 100 && ft.civilWar?.status === 'none') {
+        ft.civilWar = {
+            status: 'active',
+            note: '社会撕裂度达到 100%，全国全面爆发内战！',
+        };
+        notifications.push({
+            type: 'danger',
+            code: 'civil_war_start',
+            title: '内战爆发 (100%)',
+            message: '社会矛盾彻底总爆发，国家陷入内战！请在国策页判定内战结果（胜利后清算反对派，后续关键国策不再触发负面事件；失败则国策树锁死）。',
+        });
+        addHistoryLog(state, '社会撕裂度达到 100%，国内爆发全面内战！', 'danger');
+    }
+    return notifications;
+}
+
+export function advanceDays(state, rawDays) {
+    const days = Math.max(0, Math.round(toNumber(rawDays, 0)));
+    const summary = {
+        days,
+        oldDate: state.overview?.date || state.settings?.scenarioDate || '2026-01-01',
+        newDate: state.overview?.date || state.settings?.scenarioDate || '2026-01-01',
+        completedFocuses: [],
+        completedResearch: [],
+        completedProjects: [],
+        producedItems: [],
+        completedMissions: [],
+        events: [],
+        alerts: [],
+    };
+    if (days <= 0) return summary;
+
+    // 1. Advance date & daily political power
+    const newDate = addDaysToDate(summary.oldDate, days);
+    state.overview.date = newDate;
+    state.settings.scenarioDate = newDate;
+    summary.newDate = newDate;
+
+    const stabilityFactor = 0.5 + clamp(state.overview?.stability, 0, 100) / 100;
+    const ppGain = Number((days * 1.2 * stabilityFactor).toFixed(1));
+    state.overview.politicalPower = Number((toNumber(state.overview.politicalPower, 0) + ppGain).toFixed(1));
+    summary.events.push(`政治点数 +${ppGain}`);
+
+    // 2. Active National Focus
+    const focus = getCurrentFocusNode(state);
+    if (focus && state.focusTree?.civilWar?.status !== 'lost') {
+        const total = Math.max(1, toNumber(focus.days, 70));
+        focus.progressDays = toNumber(focus.progressDays, 0) + days;
+        if (focus.progressDays >= total) {
+            focus.progressDays = total;
+            focus.status = 'completed';
+            state.focusTree.activeFocusId = null;
+            summary.completedFocuses.push(focus.title);
+            summary.events.push(`国策完成：【${focus.title}】`);
+            addHistoryLog(state, `完成国策【${focus.title}】${focus.effect ? '：' + focus.effect : ''}`, 'focus');
+
+            // Critical focus negative event if civil war not won
+            if (focus.isCritical && state.focusTree?.civilWar?.status !== 'won') {
+                const ev = focus.criticalEvent || {};
+                if (!ev.resolved) {
+                    const pending = {
+                        nodeId: focus.id,
+                        title: ev.title || `${focus.title}：国内反对派反扑`,
+                        desc: ev.desc || '关键国策触动了既得利益集团与极端势力，需消耗政治点数稳定局势，否则将加剧社会撕裂。',
+                        ppCost: toNumber(ev.ppCost, 75),
+                        riftIncrease: toNumber(ev.riftIncrease, 25),
+                    };
+                    state.focusTree.pendingEvent = pending;
+                    summary.alerts.push({
+                        type: 'warning',
+                        code: 'critical_focus_event',
+                        title: `关键国策事件：${pending.title}`,
+                        message: `${pending.desc}（处理需 ${pending.ppCost} PP，否则社会撕裂度 +${pending.riftIncrease}%）`,
+                    });
+                    addHistoryLog(state, `触发关键国策负面事件：【${pending.title}】`, 'warning');
+                }
+            }
+            recomputeFocusAvailability(state);
+        }
+    }
+
+    // 3. Research slots
+    const globalResBonus = getTotalResearchSpeedBonus(state);
+    const activeRes = state.research?.active || [];
+    const remainingRes = [];
+    for (const r of activeRes) {
+        const mio = (state.mios || []).find((m) => m.id === r.mioId);
+        const mioMod = getMioModifier(mio);
+        const speedMult = 1 + (globalResBonus + mioMod.researchPct) / 100;
+        r.progressDays = toNumber(r.progressDays, 0) + days * speedMult;
+        if (mio) {
+            grantMioXp(mio, days * 0.6, days * 1.0, summary.events);
+        }
+        const total = Math.max(1, toNumber(r.totalDays, 120));
+        if (r.progressDays >= total) {
+            state.research.completed.unshift({
+                id: r.id || uid('tech'),
+                name: r.name,
+                category: r.category || '综合',
+                completedDate: newDate,
+                effect: r.desc || '',
+            });
+            summary.completedResearch.push(r.name);
+            summary.events.push(`科研完成：【${r.name}】`);
+            addHistoryLog(state, `科研项目【${r.name}】研发完成。`, 'tech');
+        } else {
+            remainingRes.push(r);
+        }
+    }
+    state.research.active = remainingRes;
+
+    // 4. Espionage agency upgrade & operations
+    const up = state.espionage?.upgradeProgress;
+    if (up?.active) {
+        const effFactor = clamp(toNumber(up.civFactories, 0) / 10, 0.2, 5);
+        up.progressDays = toNumber(up.progressDays, 0) + days * effFactor;
+        if (up.progressDays >= Math.max(1, toNumber(up.totalDays, 120))) {
+            state.espionage.agencyLevel = Math.max(toNumber(state.espionage.agencyLevel, 1), toNumber(up.targetLevel, 2));
+            state.espionage.availableSpies = toNumber(state.espionage.availableSpies, 1) + 1;
+            up.active = false;
+            up.progressDays = 0;
+            up.civFactories = 0;
+            summary.events.push(`情报机构升级至 Lv.${state.espionage.agencyLevel}（可用间谍 +1）`);
+            addHistoryLog(state, `情报机构升级至 Lv.${state.espionage.agencyLevel}。`, 'espionage');
+        }
+    }
+    for (const op of (state.espionage?.operations || [])) {
+        if (op.status === 'active') {
+            op.progressDays = toNumber(op.progressDays, 0) + days;
+            if (op.totalDays > 0 && op.progressDays >= op.totalDays) {
+                op.progressDays = op.totalDays;
+                op.status = 'completed';
+                summary.events.push(`间谍行动完成：【${op.target}】`);
+                addHistoryLog(state, `间谍行动【${op.target} - ${op.type}】阶段性完成。`, 'espionage');
+            }
+        }
+    }
+
+    // 5. Civilian projects & megaprojects
+    for (const p of (state.industry?.civilianProjects || [])) {
+        if (p.status !== 'active') continue;
+        p.progressDays = toNumber(p.progressDays, 0) + days;
+        const total = Math.max(1, toNumber(p.totalDays, 180));
+        if (p.progressDays >= total) {
+            p.progressDays = total;
+            p.status = 'completed';
+            if (p.buff) {
+                if (!Array.isArray(state.industry.completedBuffs)) state.industry.completedBuffs = [];
+                state.industry.completedBuffs.push(`${p.name}：${p.buff}`);
+            }
+            summary.completedProjects.push(p.name);
+            summary.events.push(`工程竣工：【${p.name}】`);
+            addHistoryLog(state, `${p.type === 'megaproject' ? '国家级超级工程' : '民用工程'}【${p.name}】竣工！`, 'industry');
+        }
+    }
+
+    // 6. Military production lines & MIO XP
+    for (const line of (state.industry?.militaryLines || [])) {
+        if (line.status !== 'active' || toNumber(line.milFactories, 0) <= 0) continue;
+        const bp = (state.designer?.blueprints || []).find((b) => b.id === line.blueprintId);
+        const mio = (state.mios || []).find((m) => m.id === line.mioId);
+        const mioMod = getMioModifier(mio);
+        const basePerFactoryDay = bp ? Math.max(0.01, toNumber(bp.stats?.productionSpeed, 10) / 30) : 0.25;
+        const factoryMult = toNumber(line.milFactories, 0) * (1 + mioMod.outputPct / 100);
+        const gained = factoryMult * basePerFactoryDay * days;
+        line.unitProgress = toNumber(line.unitProgress, 0) + gained;
+        const producedNow = Math.floor(line.unitProgress);
+        if (producedNow > 0) {
+            line.unitProgress -= producedNow;
+            line.totalProduced = toNumber(line.totalProduced, 0) + producedNow;
+            summary.producedItems.push(`${line.blueprintName || bp?.name || '装备'} ×${producedNow}`);
+        }
+        if (mio) {
+            grantMioXp(mio, days * Math.max(0.5, toNumber(line.milFactories, 0) * 0.08), days * Math.max(1, toNumber(line.milFactories, 0) * 0.15), summary.events);
+        }
+    }
+
+    // 7. Space missions
+    for (const m of (state.space?.missions || [])) {
+        if (m.status !== 'active') continue;
+        m.progressDays = toNumber(m.progressDays, 0) + days;
+        if (m.progressDays >= Math.max(1, toNumber(m.totalDays, 90))) {
+            m.progressDays = m.totalDays;
+            m.status = 'completed';
+            summary.completedMissions.push(m.name);
+            if (m.rewardType === 'research_bonus') {
+                const bonus = toNumber(m.rewardValue, 5);
+                state.space.researchBonusPct = toNumber(state.space.researchBonusPct, 0) + bonus;
+                summary.events.push(`太空任务完成：【${m.name}】（科研速度 +${bonus}%）`);
+            } else if (m.rewardType === 'outpost') {
+                state.space.outposts.push({
+                    id: uid('outpost'),
+                    name: `${m.target} 前哨站`,
+                    body: m.target,
+                    establishedDate: newDate,
+                    effect: m.rewardNote || '提供地外科研与资源监测加成',
+                });
+                state.space.researchBonusPct = toNumber(state.space.researchBonusPct, 0) + 5;
+                summary.events.push(`太空前哨站建成：【${m.target} 前哨站】（科研速度 +5%）`);
+            } else {
+                summary.events.push(`太空任务完成：【${m.name}】`);
+            }
+            addHistoryLog(state, `太空发射任务【${m.name}】成功完成。`, 'space');
+        }
+    }
+
+    return summary;
+}

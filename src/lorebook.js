@@ -1,0 +1,318 @@
+/**
+ * ST-HOI4-Manager - SillyTavern Chat Lorebook multi-entry Markdown sync
+ */
+
+import { DEFCON_LEVELS, LOREBOOK_ENTRY_KEYS, LOREBOOK_ENTRY_PREFIX } from './constants.js';
+import { getFactoryUsage, getCurrentFocusNode } from './engine.js';
+import { getSTContext } from './state.js';
+
+function sanitizeName(name) {
+    return String(name || 'chat').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 48);
+}
+
+function buildLorebookSections(state) {
+    const defcon = DEFCON_LEVELS[state.settings?.defconLevel] || DEFCON_LEVELS[5];
+    const ov = state.overview || {};
+    const ec = state.economy || {};
+    const usage = getFactoryUsage(state);
+    const activeFocus = getCurrentFocusNode(state);
+    const spirits = (ov.nationalSpirits || []).map((s) => `- ${s.name}${s.effect ? `：${s.effect}` : ''}`).join('\n') || '- 无';
+    const allies = (state.diplomacy?.allies || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
+    const rivals = (state.diplomacy?.rivals || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
+    const atWar = (state.diplomacy?.atWar || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
+
+    const branchesMd = (state.military?.branches || [])
+        .map((b) => `- **${b.name}**（兵力：${b.personnel || '未知'}｜素质：${b.training || '未知'}｜装备：${b.equipmentLevel || '未知'}）\n  - 配置：${b.composition || '无'}${b.notes ? `\n  - 备注：${b.notes}` : ''}`)
+        .join('\n') || '- 无';
+    const advMd = (state.military?.advancedWeapons || [])
+        .map((w) => `- ${w.name}${w.desc ? `：${w.desc}` : ''}`)
+        .join('\n') || '- 无';
+    const bpMd = (state.designer?.blueprints || [])
+        .map((bp) => `- **${bp.name}** [${bp.category}]：${(bp.modules || []).map((m) => `${m.slot}=${m.name}`).join(' / ')}`)
+        .join('\n') || '- 暂无自定义装备图纸';
+
+    const activeTech = (state.research?.active || [])
+        .map((t) => `- ${t.name}（${Math.round(t.progressDays || 0)}/${t.totalDays} 天）${t.desc ? `：${t.desc}` : ''}`)
+        .join('\n') || '- 无';
+    const doneTech = (state.research?.completed || []).slice(0, 12).map((t) => t.name).join('、') || '无';
+    const opsMd = (state.espionage?.operations || [])
+        .map((o) => `- ${o.target}｜${o.type}｜${o.status === 'completed' ? '已完成' : '执行中'}（${o.note || ''}）`)
+        .join('\n') || '- 无';
+    const cabinetMd = (state.cabinet || [])
+        .map((c) => `- **${c.roleTitle}**：${c.name || '空缺'}（+${c.positiveTrait || '无'} / -${c.negativeTrait || '无'}）`)
+        .join('\n');
+    const mioMd = (state.mios || [])
+        .map((m) => {
+            const unlocked = (m.talents || []).filter((t) => t.unlocked).map((t) => `${t.name}(${t.effect})`).join('、') || '无';
+            return `- **${m.name}** Lv.${m.level || 1}（${m.specialty || '综合'}｜绑定：${m.boundTo || '未绑定'}）｜已解锁天赋：${unlocked}`;
+        })
+        .join('\n') || '- 无';
+
+    const projMd = (state.industry?.civilianProjects || [])
+        .map((p) => `- [${p.type === 'megaproject' ? '超级工程' : '民用'}] **${p.name}**（民工 ${p.civFactories}｜${p.status === 'completed' ? '已竣工' : `${Math.round(p.progressDays || 0)}/${p.totalDays} 天`}）${p.buff ? `｜Buff：${p.buff}` : ''}`)
+        .join('\n') || '- 无';
+    const linesMd = (state.industry?.militaryLines || [])
+        .map((l) => `- **${l.blueprintName || '未命名'}**（军工 ${l.milFactories}｜累计产出 ${l.totalProduced || 0}｜${l.status === 'active' ? '生产中' : '暂停'}）`)
+        .join('\n') || '- 无';
+    const buffsMd = (state.industry?.completedBuffs || []).map((b) => `- ${b}`).join('\n') || '- 无';
+
+    const issuesMd = (state.issues || [])
+        .map((i) => `- **${i.title}** [${i.severity || 'medium'}]：${i.desc || ''}`)
+        .join('\n') || '- 无';
+    const cw = state.focusTree?.civilWar || { status: 'none' };
+    const cwLabel = { none: '无', active: '内战进行中', won: '内战已胜（后续关键国策免负面事件）', lost: '内战失败（国策锁死）' }[cw.status] || '无';
+    const doneFocuses = (state.focusTree?.activeTree === 'hidden' ? state.focusTree?.hiddenNodes : state.focusTree?.nodes || [])
+        .filter((n) => n.status === 'completed')
+        .map((n) => n.title)
+        .join('、') || '无';
+
+    const spaceMd = state.space?.unlocked || state.space?.forceUnlocked
+        ? `### 运载火箭\n${(state.space.rockets || []).map((r) => `- ${r.name}（运力 ${r.payloadTons || '?'} 吨）`).join('\n') || '- 无'}\n### 发射任务\n${(state.space.missions || []).map((m) => `- ${m.name} → ${m.target}（${m.status === 'completed' ? '已完成' : `${Math.round(m.progressDays || 0)}/${m.totalDays} 天`}）`).join('\n') || '- 无'}\n### 外星前哨站\n${(state.space.outposts || []).map((o) => `- ${o.name}：${o.effect}`).join('\n') || '- 无'}`
+        : `当前未解锁（${state.space?.lockReason || '工业/科技水平不足'}）`;
+
+    const logMd = (state.historyLog || []).slice(0, 10).map((l) => `- [${l.date}] ${l.text}`).join('\n') || '- 暂无';
+
+    return [
+        {
+            comment: LOREBOOK_ENTRY_KEYS.defcon,
+            keys: ['DEFCON', '战备', '核战', '国际局势', '间谍'],
+            constant: true,
+            order: 90,
+            content: `# 全球态势与 ${defcon.code}（${defcon.label}）\n请严格按照以下世界氛围与行动准则进行推演：\n\n${defcon.prompt}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.overview,
+            keys: [ov.countryName || '国家', '总览', '外交', '盟友', '政体', '领导人'],
+            constant: true,
+            order: 91,
+            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n\n## 核心国家精神\n${spirits}\n\n## 外交状态\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.economy,
+            keys: ['经济', 'GDP', '工厂', '民工', '军工', '工业', '超级工程', '建设'],
+            constant: false,
+            order: 92,
+            content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}（${ec.growthRate || ''}）｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.military,
+            keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '核武', '核弹', '装备', '战争'],
+            constant: false,
+            order: 93,
+            content: `# 军事力量、装备与核武储备\n## 各军种编制\n${branchesMd}\n\n## 高级军备\n${advMd}\n\n## 核武储备\n- 状态：${state.military?.nukes?.status || '未知'}｜弹头数：${state.military?.nukes?.warheads ?? 0}\n- 制裁状态：${state.military?.nukes?.sanctioned ? `遭到严厉国际制裁（${state.military.nukes.sanctionNote || '核扩散'}）` : '无'}\n\n## 自定义装备图纸\n${bpMd}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.research,
+            keys: ['科研', '科技', '间谍', '情报', '内阁', '部长', '军工巨头', 'CIO', 'CIA'],
+            constant: false,
+            order: 94,
+            content: `# 科研、情报与内阁巨头\n## 科研项目（科研槽 ${state.research?.totalSlots || 0}｜总科研加成 +${(state.research?.speedBonusPct || 0) + (state.space?.researchBonusPct || 0)}%）\n${activeTech}\n- 已掌握代表科技：${doneTech}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${state.espionage?.agencyLevel || 1}｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.focus,
+            keys: ['国策', '社会撕裂', '内战', '问题', '政治', '抗议', '罢工'],
+            constant: true,
+            order: 95,
+            content: `# 国策路线、社会撕裂与国内问题\n- 当前国策树：${state.focusTree?.activeTree === 'hidden' ? `隐藏路线（${state.focusTree?.hiddenTreeName || '未命名'}）` : '常规主线'}\n- 正在推进国策：${activeFocus ? `${activeFocus.title}（剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} 天）` : '无'}\n- 社会撕裂度：${Math.round(state.focusTree?.socialRift || 0)}%｜内战状态：${cwLabel}\n- 已完成国策：${doneFocuses}\n${state.focusTree?.pendingEvent ? `- 待处理关键事件：${state.focusTree.pendingEvent.title}（需 ${state.focusTree.pendingEvent.ppCost} PP）\n` : ''}\n## 国内面临的问题\n${issuesMd}`,
+        },
+        {
+            comment: LOREBOOK_ENTRY_KEYS.space,
+            keys: ['太空', '火箭', '探测器', '卫星', '月球', '火星', '前哨站', '历史'],
+            constant: false,
+            order: 96,
+            content: `# 太空计划与历史日志\n${spaceMd}\n\n## 近期历史事件日志\n${logMd}`,
+        },
+    ];
+}
+
+export function buildCompactStateSummary(state) {
+    return buildLorebookSections(state)
+        .filter((s) => !s.comment.includes('DEFCON'))
+        .map((s) => s.content)
+        .join('\n\n---\n\n');
+}
+
+async function resolveWorldInfoModule() {
+    const ctx = getSTContext();
+    if (ctx && typeof ctx.loadWorldInfo === 'function' && typeof ctx.saveWorldInfo === 'function') {
+        return {
+            loadWorldInfo: ctx.loadWorldInfo.bind(ctx),
+            saveWorldInfo: ctx.saveWorldInfo.bind(ctx),
+            createNewWorldInfo: ctx.createNewWorldInfo ? ctx.createNewWorldInfo.bind(ctx) : null,
+            updateWorldInfoList: ctx.updateWorldInfoList ? ctx.updateWorldInfoList.bind(ctx) : null,
+            ctx,
+        };
+    }
+    try {
+        // Fallback for older SillyTavern builds where helpers live in world-info.js
+        const wi = await import('../../../../world-info.js');
+        if (wi?.loadWorldInfo && wi?.saveWorldInfo) {
+            return {
+                loadWorldInfo: wi.loadWorldInfo,
+                saveWorldInfo: wi.saveWorldInfo,
+                createNewWorldInfo: wi.createNewWorldInfo || null,
+                updateWorldInfoList: wi.updateWorldInfoList || null,
+                ctx,
+            };
+        }
+    } catch {
+        // ignore and fallback to HTTP API below
+    }
+    return { loadWorldInfo: null, saveWorldInfo: null, createNewWorldInfo: null, updateWorldInfoList: null, ctx };
+}
+
+async function ensureChatLorebookName(wi) {
+    const ctx = wi.ctx;
+    if (!ctx) throw new Error('未检测到 SillyTavern 环境，无法写入聊天世界书。');
+    const meta = ctx.chatMetadata || ctx.chat_metadata;
+    if (!meta) throw new Error('当前未打开聊天会话，无法绑定聊天世界书。');
+
+    let bookName = meta.world_info;
+    if (bookName && typeof bookName === 'string') {
+        return bookName;
+    }
+
+    const base = sanitizeName(ctx.chatId || ctx.name2 || 'HOI4_Chat');
+    bookName = `HOI4_${base}`;
+    if (wi.createNewWorldInfo) {
+        try {
+            await wi.createNewWorldInfo(bookName, { interactive: false });
+        } catch {
+            // may already exist
+        }
+    } else {
+        await httpSaveWorldInfo(bookName, { entries: {} }, ctx);
+    }
+    meta.world_info = bookName;
+    if (typeof ctx.saveMetadata === 'function') {
+        await ctx.saveMetadata();
+    } else if (typeof ctx.saveChat === 'function') {
+        await ctx.saveChat();
+    }
+    if (wi.updateWorldInfoList) {
+        try { await wi.updateWorldInfoList(); } catch { /* ignore */ }
+    }
+    return bookName;
+}
+
+async function httpLoadWorldInfo(bookName, ctx) {
+    const headers = ctx?.getRequestHeaders ? ctx.getRequestHeaders() : { 'Content-Type': 'application/json' };
+    const res = await fetch('/api/worldinfo/get', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: bookName }),
+    });
+    if (!res.ok) throw new Error(`读取世界书失败 (${res.status})`);
+    return res.json();
+}
+
+async function httpSaveWorldInfo(bookName, data, ctx) {
+    const headers = ctx?.getRequestHeaders ? ctx.getRequestHeaders() : { 'Content-Type': 'application/json' };
+    const res = await fetch('/api/worldinfo/edit', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: bookName, data }),
+    });
+    if (!res.ok) throw new Error(`保存世界书失败 (${res.status})`);
+    return true;
+}
+
+function makeSTEntry(uid, section) {
+    return {
+        uid,
+        key: section.keys,
+        keysecondary: [],
+        comment: section.comment,
+        content: section.content,
+        constant: Boolean(section.constant),
+        vectorized: false,
+        selective: !section.constant,
+        selectiveLogic: 0,
+        addMemo: true,
+        order: section.order || 90,
+        position: 0, // before char defs
+        disable: false,
+        excludeRecursion: true,
+        preventRecursion: true,
+        delayUntilRecursion: false,
+        probability: 100,
+        useProbability: true,
+        depth: 4,
+        group: '',
+        groupOverride: false,
+        groupWeight: 100,
+        scanDepth: null,
+        caseSensitive: null,
+        matchWholeWords: null,
+        useGroupScoring: null,
+        automationId: '',
+        role: null,
+        sticky: 0,
+        cooldown: 0,
+        delay: 0,
+        displayIndex: uid,
+    };
+}
+
+export async function syncStateToLorebook(state) {
+    if (!state.settings?.enabled) {
+        return { skipped: true, reason: '系统开关已关闭，未写入世界书。' };
+    }
+    const wi = await resolveWorldInfoModule();
+    const bookName = await ensureChatLorebookName(wi);
+
+    let data = wi.loadWorldInfo
+        ? await wi.loadWorldInfo(bookName)
+        : await httpLoadWorldInfo(bookName, wi.ctx);
+
+    if (!data || typeof data !== 'object') {
+        data = { entries: {} };
+    }
+    if (!data.entries || typeof data.entries !== 'object') {
+        data.entries = {};
+    }
+
+    const entries = data.entries;
+    const sections = buildLorebookSections(state);
+    const existingKeys = Object.keys(entries).map((k) => Number(k)).filter((n) => Number.isFinite(n));
+    let nextUid = existingKeys.length ? Math.max(...existingKeys) + 1 : 0;
+
+    let updatedCount = 0;
+    let createdCount = 0;
+
+    for (const sec of sections) {
+        const foundUid = Object.keys(entries).find((k) => entries[k]?.comment === sec.comment);
+        if (foundUid !== undefined) {
+            const old = entries[foundUid];
+            entries[foundUid] = {
+                ...old,
+                key: sec.keys,
+                content: sec.content,
+                constant: Boolean(sec.constant),
+                selective: !sec.constant,
+                order: sec.order,
+                disable: false,
+            };
+            updatedCount++;
+        } else {
+            const id = nextUid++;
+            entries[id] = makeSTEntry(id, sec);
+            createdCount++;
+        }
+    }
+
+    if (wi.saveWorldInfo) {
+        await wi.saveWorldInfo(bookName, data, true);
+    } else {
+        await httpSaveWorldInfo(bookName, data, wi.ctx);
+    }
+
+    return {
+        skipped: false,
+        bookName,
+        createdCount,
+        updatedCount,
+        totalEntries: sections.length,
+        prefix: LOREBOOK_ENTRY_PREFIX,
+    };
+}

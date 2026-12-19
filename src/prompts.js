@@ -1,0 +1,275 @@
+/**
+ * ST-HOI4-Manager - Structured prompt templates for initialization, turn updates, and focus trees
+ */
+
+import { DEFCON_LEVELS } from './constants.js';
+
+export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel, extraPrompt, chatContextText }) {
+    const defcon = DEFCON_LEVELS[defconLevel] || DEFCON_LEVELS[5];
+    const systemPrompt = `你是《钢铁雄心4》风格大战略角色扮演的国家级数据库与情报总参谋。
+你的任务是根据剧本时间与国家真实情况，输出严格合法的 JSON 对象（不要输出 Markdown 解释、不要输出多余文字）。
+
+【工厂数量参考基准（非常关键）】
+- 工厂数与“现实工业生产力”强挂钩，而不单纯看名义 GDP：
+  - 例：2026 年中国约 民用工厂 900 座、军用工厂 100 座（战时可通过法令快速将民工军事化）；
+  - 美国名义 GDP 高于中国，但实体制造业规模较弱，工厂总数约中国一半（如民工 ~430、军工 ~70）；
+  - 日本及主要欧盟强国约中国的 1/5 ~ 1/10；
+  - 欠发达或农业/古代国家请大幅下调，保持逻辑合理。
+
+【军事素质参考】乌合之众 / 基础训练 / 训练有素 / 精锐之师 / 百战老兵
+【装备水平参考】武备废弛（欠发达/冷兵器）/ 落后装备（老旧库存）/ 世界平均水平（如越/巴/印/朝）/ 世界先进水平（如欧/日/俄）/ 世界领先（超级大国如中美）
+
+【能力解锁判断】
+- 对欠发达国家或古代剧本，请将 unlocks.space.unlocked / unlocks.nukes.unlocked / unlocks.mio.unlocked 设为 false 并写明 reason。`;
+
+    const userPrompt = `请为以下国家生成开局完整状态 JSON：
+- 国家：${countryName}
+- 剧本时间：${scenarioDate}
+- 当前 DEFCON 档位：${defcon.code} ${defcon.label}（${defcon.short}）
+${extraPrompt ? `- 玩家补充设定：${extraPrompt}` : ''}
+${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
+
+必须严格按如下 JSON 结构返回（所有字段必填，中文填写）：
+{
+  "overview": {
+    "countryName": "国家正式名",
+    "date": "${scenarioDate}",
+    "leader": "当前最高领导人",
+    "government": "政体描述",
+    "rulingParty": "执政党/派系",
+    "ideology": "意识形态",
+    "stability": 65,
+    "warSupport": 45,
+    "politicalPower": 50,
+    "nationalSpirits": [
+      { "name": "国家精神名", "effect": "具体数值/剧情影响", "type": "pos|neg|mixed" }
+    ]
+  },
+  "economy": {
+    "gdp": "如 19.5 万亿美元",
+    "gdpNote": "补充说明",
+    "civilianFactories": 900,
+    "militaryFactories": 100,
+    "industrialLevel": "如 工业超级大国",
+    "economyState": "如 稳健增长",
+    "growthRate": "如 +4.8%",
+    "debtRatio": "如 政府债务占 GDP 85%",
+    "notes": "经济与贸易结构简介"
+  },
+  "military": {
+    "branches": [
+      { "type": "army", "name": "陆军集团军群/战区", "composition": "部队与武器配置", "personnel": "兵力规模", "training": "训练有素", "equipmentLevel": "世界领先（超级大国如中美）", "notes": "" },
+      { "type": "navy", "name": "海军舰队", "composition": "...", "personnel": "...", "training": "...", "equipmentLevel": "...", "notes": "" },
+      { "type": "air", "name": "空军编队", "composition": "...", "personnel": "...", "training": "...", "equipmentLevel": "...", "notes": "" },
+      { "type": "space", "name": "太空军", "composition": "无则填无", "personnel": "无", "training": "基础训练", "equipmentLevel": "无", "notes": "" }
+    ],
+    "advancedWeapons": [
+      { "name": "如 东风-17D区域拒止系统", "desc": "战略作用描述" }
+    ],
+    "nukes": {
+      "status": "已部署|待部署|无核国家（0）",
+      "warheads": 0,
+      "sanctioned": false,
+      "sanctionNote": ""
+    }
+  },
+  "research": {
+    "totalSlots": 5,
+    "speedBonusPct": 0,
+    "active": [
+      { "name": "正在研究的科技", "category": "军工/工业/信息/能源/航空", "totalDays": 120, "progressDays": 15, "desc": "效果" }
+    ],
+    "completed": [
+      { "name": "代表性已掌握科技", "category": "综合", "completedDate": "${scenarioDate}", "effect": "说明" }
+    ]
+  },
+  "espionage": {
+    "agencyName": "如 CIA / 摩萨德 / 国家安全部",
+    "agencyLevel": 3,
+    "availableSpies": 2,
+    "focus": "当前工作重心",
+    "enemyActions": "敌国对本国的渗透或情报行动"
+  },
+  "diplomacy": {
+    "allies": [{ "name": "盟友国", "note": "关系说明" }],
+    "rivals": [{ "name": "竞争对手", "note": "摩擦点" }],
+    "atWar": []
+  },
+  "issues": [
+    { "title": "问题标题", "desc": "成因与影响", "severity": "low|medium|high" }
+  ],
+  "cabinet": [
+    { "roleKey": "prime_minister", "roleTitle": "国家总理", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "foreign", "roleTitle": "外交部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "interior", "roleTitle": "内政宣传部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "military", "roleTitle": "军事部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "economy", "roleTitle": "经济部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "industry", "roleTitle": "工业部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" }
+  ],
+  "mios": [
+    {
+      "name": "专属军工巨头名称（如 通用汽车 / 洛克希德 / 北方工业 / 三菱 / 苏霍伊）",
+      "specialty": "主营领域（如 装甲车辆/战斗机/舰艇/导弹）",
+      "level": 1,
+      "xp": 0,
+      "funds": 100,
+      "talents": [
+        { "name": "极致流水线降本增效", "branch": "量产线", "effect": "产量 +20%", "unlocked": false, "costLevel": 2 },
+        { "name": "精工重甲实验室", "branch": "质量线", "effect": "穿深与护甲 +15%", "unlocked": false, "costLevel": 2 },
+        { "name": "军民协同供应链", "branch": "通用", "effect": "科研速度 +8%", "unlocked": false, "costLevel": 3 }
+      ]
+    }
+  ],
+  "currentFocus": {
+    "title": "当前正在进行中的国策名称",
+    "branch": "economy|military|tech|politics",
+    "desc": "国策简介",
+    "effect": "完成后效果",
+    "days": 70,
+    "progressDays": 10
+  },
+  "unlocks": {
+    "mio": { "unlocked": true, "reason": "" },
+    "nukes": { "unlocked": true, "reason": "" },
+    "space": { "unlocked": true, "reason": "" }
+  }
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, defconLevel }) {
+    const defcon = DEFCON_LEVELS[defconLevel] || DEFCON_LEVELS[5];
+    const systemPrompt = `你是大战略角色扮演的“回合结算与状态追踪器”。
+请对比当前国家状态与最新聊天记录，判断游戏内日期推进了多少天（若未推进则填 0），并提取发生了变化的状态字段。
+注意：
+- 工厂占用、国策剩余天数、科研进度、建造进度、产量与巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要返回 narrative/剧情导致的变化！
+- 若聊天中发生重大危机（如遭遇核打击、政变、重大战争爆发等），可将 triggerHiddenFocus 设为 true 并说明原因。
+- 严格返回合法 JSON 对象，不要附加任何说明文字。`;
+
+    const userPrompt = `【当前 DEFCON 档位】${defcon.code} ${defcon.label}
+
+【当前国家状态摘要】
+${stateSummaryMarkdown}
+
+【最近聊天记录】
+${chatContextText || '（暂无新消息）'}
+
+请返回如下 JSON（无变化的数组/字段可填 null 或空数组，不要编造未发生的剧变）：
+{
+  "daysPassed": 7,
+  "dayReason": "简要说明为何推进这些天",
+  "summary": "本回合关键变化一句话总结",
+  "overviewPatch": {
+    "leader": null,
+    "stabilityDelta": 0,
+    "warSupportDelta": 0,
+    "politicalPowerDelta": 0,
+    "addSpirits": [],
+    "removeSpiritNames": []
+  },
+  "economyPatch": {
+    "civilianFactoriesDelta": 0,
+    "militaryFactoriesDelta": 0,
+    "economyState": null,
+    "gdp": null,
+    "notes": null
+  },
+  "diplomacyPatch": {
+    "addAllies": [],
+    "addRivals": [],
+    "addAtWar": [],
+    "removeNames": []
+  },
+  "nukesPatch": {
+    "status": null,
+    "warheadsDelta": 0,
+    "sanctioned": null,
+    "sanctionNote": null
+  },
+  "espionagePatch": {
+    "enemyActions": null,
+    "focus": null
+  },
+  "newIssues": [
+    { "title": "新国内问题", "desc": "描述", "severity": "low|medium|high" }
+  ],
+  "resolvedIssueTitles": [],
+  "socialRiftDelta": 0,
+  "defconSuggestion": null,
+  "triggerHiddenFocus": false,
+  "hiddenFocusReason": ""
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const ideology = state.overview?.ideology || '';
+    const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
+
+    const systemPrompt = `你是《钢铁雄心4》国策树设计师。请为指定国家设计结构清晰、具战略分支与最终路线的国策树 JSON。
+严格要求：
+- 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
+- 普通国策树包含民生发展线(economy)、军事发展线(military)、科技发展线(tech)、政治变革线(politics)以及至少 2-3 条互斥的最终路线(final)。
+- 至少 2 个通往最终路线的关键国策(isCritical: true)务必设置 criticalEvent（如处理需消耗政治点数，否则加剧社会撕裂度直至内战）。
+- 所有 prereqIds 与 exclusiveIds 必须引用本次返回的节点 id。
+- 节点总数控制在 14~22 个，坐标 (x, y) 按列错开避免重叠（x 范围 80~1400，y 范围 60~620，建议横向间距 >= 210，纵向间距 >= 120）。`;
+
+    const userPrompt = hidden
+        ? `请为【${country}】（${date}，当前意识形态：${ideology}）生成一套**隐藏国策树**。
+触发原因：${reason || '发生剧烈政局变化或极端外部打击（如核打击/政变）'}
+要求：生成 8~12 个节点，branch 使用 "hidden" 或 "final"，体现极端/危机/破局路线。
+
+JSON 格式：
+{
+  "treeName": "隐藏国策树名称",
+  "nodes": [
+    {
+      "id": "h1",
+      "branch": "hidden",
+      "title": "国策名",
+      "desc": "背景描述",
+      "effect": "完成效果",
+      "days": 56,
+      "prereqIds": [],
+      "exclusiveIds": [],
+      "isCritical": false,
+      "criticalEvent": null,
+      "x": 520,
+      "y": 70
+    }
+  ]
+}`
+        : `请为【${country}】（${date}，当前政体/意识形态：${state.overview?.government || ''} / ${ideology}，当前主要问题：${issues}）生成一套**完整国策树**。
+注意包含民生线、军事线、科技线、政治线与至少 2-3 条互斥最终路线。
+
+JSON 格式：
+{
+  "nodes": [
+    {
+      "id": "eco_1",
+      "branch": "economy|military|tech|politics|final",
+      "title": "国策名",
+      "desc": "描述",
+      "effect": "完成效果",
+      "days": 70,
+      "prereqIds": [],
+      "exclusiveIds": [],
+      "isCritical": false,
+      "criticalEvent": {
+        "title": "反对派反扑事件名",
+        "desc": "事件说明",
+        "ppCost": 75,
+        "riftIncrease": 25
+      },
+      "x": 160,
+      "y": 70
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
