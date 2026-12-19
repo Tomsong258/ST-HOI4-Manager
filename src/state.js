@@ -183,6 +183,16 @@ export function createDefaultState() {
             projects: [],
             // [{ id, name, facilityType, phase: 'theory'|'prototype'|'completed', breakthroughCost, totalDays, progressDays, riskLevel, status: 'available'|'active'|'completed', desc, effect, prototypeNote, deployedToArmaments: false }]
         },
+        acquisitions: {
+            currencyName: '亿日元',
+            cash: 100, // 玩家个人掌握的现实资金
+            cashPerPP: 1, // 1 单位现金 = 1 PP（可自定义，如 1 亿日元 ↔ 1 点 PP）
+            anomalyEnabled: false, // 世界上是否存在异常或灵能现象（解锁异常收容和控制机构）
+            owned: [],
+            // { id, name, type, country, origin, ownership: 'state'|'private', controlPct, dailyControlGain, dailyCashIncome, buff, leaderName, leaderTrustNote, notes }
+            market: [],
+            // { id, name, type, country, origin, ppCost, cashCost, dailyCashIncome, buff, leaderName, desc }
+        },
         decisions: deepClone(DEFAULT_DECISIONS),
         worldNews: [],
         // [{ id, date, headline, source, subhead, body, reactions, category, pinned }]
@@ -203,19 +213,28 @@ export function normalizeState(raw) {
     const base = createDefaultState();
     if (!raw || typeof raw !== 'object') return base;
     const merged = deepMerge(base, raw);
-    if (!Array.isArray(merged.cabinet) || merged.cabinet.length !== 6) {
+    if (!Array.isArray(merged.cabinet) || merged.cabinet.length !== CABINET_ROLES.length) {
         const existing = Array.isArray(merged.cabinet) ? merged.cabinet : [];
         merged.cabinet = CABINET_ROLES.map((role) => {
-            const match = existing.find((c) => c.roleKey === role.key || c.roleTitle === role.title);
+            const match = existing.find(
+                (c) => c.roleKey === role.key
+                    || c.roleTitle === role.title
+                    || (role.key === 'military' && c.roleTitle === '军事部长'),
+            );
             return {
                 roleKey: role.key,
                 roleTitle: role.title,
                 name: match?.name || '',
                 positiveTrait: match?.positiveTrait || '',
                 negativeTrait: match?.negativeTrait || '',
+                specialTrait: match?.specialTrait || '',
                 notes: match?.notes || '',
             };
         });
+    } else {
+        // Rename legacy '军事部长' -> '国防部长' in place
+        const mil = merged.cabinet.find((c) => c.roleKey === 'military');
+        if (mil && mil.roleTitle === '军事部长') mil.roleTitle = '国防部长';
     }
     if (!merged.focusTree.nodes) merged.focusTree.nodes = [];
     if (!merged.focusTree.hiddenNodes) merged.focusTree.hiddenNodes = [];

@@ -508,6 +508,30 @@ export function advanceDays(state, rawDays) {
         }
     }
 
+    // 6.5 Owned organizations: private control growth & daily cash income
+    const acq = state.acquisitions;
+    if (acq && Array.isArray(acq.owned)) {
+        let cashGain = 0;
+        for (const org of acq.owned) {
+            if (org.ownership === 'private' && toNumber(org.controlPct, 35) < 100) {
+                const prevCtrl = toNumber(org.controlPct, 35);
+                const nextCtrl = clamp(prevCtrl + days * Math.max(0.1, toNumber(org.dailyControlGain, 0.6)), 0, 100);
+                org.controlPct = Number(nextCtrl.toFixed(1));
+                if (prevCtrl < 100 && nextCtrl >= 100) {
+                    summary.events.push(`组织彻底掌控：【${org.name}】（控制力 100%）`);
+                    addHistoryLog(state, `私人收购组织【${org.name}】的控制力达到 100%，负责人已彻底效忠！`, 'decision');
+                }
+            }
+            const effFactor = org.ownership === 'state' ? 1 : (clamp(toNumber(org.controlPct, 35), 0, 100) / 100);
+            const inc = toNumber(org.dailyCashIncome, 0) * effFactor * days;
+            if (inc > 0) cashGain += inc;
+        }
+        if (cashGain > 0) {
+            acq.cash = Number((toNumber(acq.cash, 0) + cashGain).toFixed(2));
+            summary.events.push(`组织现金分红 +${cashGain.toFixed(1)} ${acq.currencyName || '亿日元'}`);
+        }
+    }
+
     // 7. Space missions
     for (const m of (state.space?.missions || [])) {
         if (m.status !== 'active') continue;

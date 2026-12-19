@@ -56,9 +56,12 @@ export const CABINET_ROLES = [
     { key: 'prime_minister', title: '国家总理' },
     { key: 'foreign', title: '外交部长' },
     { key: 'interior', title: '内政宣传部长' },
-    { key: 'military', title: '军事部长' },
+    { key: 'military', title: '国防部长' },
     { key: 'economy', title: '经济部长' },
     { key: 'industry', title: '工业部长' },
+    { key: 'army_chief', title: '陆军总司令', isCommander: true, exampleTrait: '如 装甲先锋：+20%装甲兵攻击与防御' },
+    { key: 'navy_chief', title: '海军总司令', isCommander: true, exampleTrait: '如 决战学说：+15%主力舰攻击与索敌' },
+    { key: 'air_chief', title: '空军总司令', isCommander: true, exampleTrait: '如 演习爱好者：每天+0.5三军经验 / 制空大师：+15%空优效率' },
 ];
 
 export const TRAINING_LEVELS = ['乌合之众', '基础训练', '训练有素', '精锐之师', '百战老兵'];
@@ -466,6 +469,28 @@ export const ESPIONAGE_OPERATION_TYPES = [
     { key: '意识形态渗透', label: '提升意识形态支持率', minLevel: 3 },
     { key: '破坏暗杀', label: '暗战破坏 / 国家级网络战', minLevel: 4 },
     { key: '政变斩首', label: '政变策动 / 定点斩首', minLevel: 5 },
+];
+
+export const ORGANIZATION_TYPES = [
+    { key: 'investment', label: '收益投资类', example: '三井住友银行', icon: 'fa-building-columns', benefit: '资金收益' },
+    { key: 'civilian_mfg', label: '民用实业制造类', example: '中国宇树科技', icon: 'fa-robot', benefit: '工厂建造速度' },
+    { key: 'defense_mfg', label: '军工制造类', example: '三菱重工', icon: 'fa-industry', benefit: '军工产能/装备加成' },
+    { key: 'mining_energy', label: '矿产与能源类', example: '中国稀土矿业集团', icon: 'fa-gem', benefit: '矿产能源与资金' },
+    { key: 'media', label: '网络与电视台媒体', example: '日本广播协会 NHK', icon: 'fa-tv', benefit: '舆论宣传/稳定度/合法性' },
+    { key: 'underworld', label: '涉黑犯罪组织', example: '山口组', icon: 'fa-skull-crossbones', benefit: '灰色资金/地下情报' },
+    { key: 'pmc', label: '私人佣兵集团', example: '瓦格纳佣兵集团', icon: 'fa-person-rifle', benefit: '海外军事行动' },
+    { key: 'space', label: '太空探索机构', example: 'SpaceX', icon: 'fa-rocket', benefit: '太空运力/发射成本下降' },
+    { key: 'research', label: '科研机构', example: '国家实验室/名校院所', icon: 'fa-flask', benefit: '科研速度加成' },
+    { key: 'charity', label: '慈善机构', example: '红十字/公益基金会', icon: 'fa-hand-holding-heart', benefit: '合法性/政治点数/降撕裂' },
+    { key: 'anomaly', label: '异常收容和控制机构', example: 'SCP基金会/脑叶公司/美国联邦控制局', icon: 'fa-eye', benefit: '异常收容与灵能控制', requiresAnomaly: true },
+];
+
+export const ORG_ORIGINS = [
+    { key: 'domestic', label: '本国资产', acquirable: true },
+    { key: 'ally', label: '盟友国资产', acquirable: true },
+    { key: 'neutral', label: '中立国资产', acquirable: false },
+    { key: 'rival', label: '竞争国资产', acquirable: false },
+    { key: 'overlord', label: '宗主国资产', acquirable: false },
 ];
 
 export const DEFAULT_DECISIONS = [

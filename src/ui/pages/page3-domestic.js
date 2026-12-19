@@ -5,6 +5,7 @@
  */
 
 import {
+    CABINET_ROLES,
     CONSCRIPTION_LAWS,
     ECONOMY_MOBILIZATION_LAWS,
     ECONOMY_STATES,
@@ -434,18 +435,24 @@ export function renderPage3Domestic(container, app) {
             </div>
         </section>
 
-        <!-- 9. 当前内阁成员（固定6名） -->
+        <!-- 9. 当前内阁成员与三军总司令（共 9 名） -->
         <section class="hoi4m-card">
-            <h3><i class="fa-solid fa-users"></i> 9. 当前内阁成员（共 6 名）</h3>
+            <h3><i class="fa-solid fa-users"></i> 9. 当前内阁成员与三军总司令（共 9 名）</h3>
             <div class="hoi4m-grid-3">
-                ${(state.cabinet || []).map((c, i) => `
-                    <div class="hoi4m-subcard">
-                        <strong class="hoi4m-role-title">${escapeHtml(c.roleTitle)}</strong>
+                ${(state.cabinet || []).map((c, i) => {
+                    const roleMeta = CABINET_ROLES.find((r) => r.key === c.roleKey) || {};
+                    return `
+                    <div class="hoi4m-subcard" style="${roleMeta.isCommander ? 'border-color:rgba(212,166,58,0.45);' : ''}">
+                        <div class="hoi4m-flex-between" style="align-items:center;">
+                            <strong class="hoi4m-role-title">${escapeHtml(c.roleTitle)}</strong>
+                            ${roleMeta.isCommander ? '<span class="hoi4m-badge hoi4m-badge-accent">三军统帅</span>' : ''}
+                        </div>
                         <input class="hoi4m-input" data-arr="cabinet" data-idx="${i}" data-k="name" value="${escapeHtml(c.name)}" placeholder="姓名" />
+                        ${roleMeta.isCommander ? `<input class="hoi4m-input" style="border-color:rgba(212,166,58,0.55);" data-arr="cabinet" data-idx="${i}" data-k="specialTrait" value="${escapeHtml(c.specialTrait || '')}" placeholder="★ 专属特性（${escapeHtml(roleMeta.exampleTrait || '')}）" />` : ''}
                         <input class="hoi4m-input hoi4m-input-pos" data-arr="cabinet" data-idx="${i}" data-k="positiveTrait" value="${escapeHtml(c.positiveTrait)}" placeholder="＋ 正面特质" />
                         <input class="hoi4m-input hoi4m-input-neg" data-arr="cabinet" data-idx="${i}" data-k="negativeTrait" value="${escapeHtml(c.negativeTrait)}" placeholder="－ 负面特质" />
-                    </div>
-                `).join('')}
+                    </div>`;
+                }).join('')}
             </div>
         </section>
 

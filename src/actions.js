@@ -7,6 +7,7 @@ import { CABINET_ROLES } from './constants.js';
 import { advanceDays, applySocialRiftChange, recomputeFocusAvailability, syncDefconWithTension } from './engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
+    buildAcquisitionsPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
     buildFocusTreePrompts,
@@ -188,6 +189,7 @@ export async function initializeCountryFromAI(app) {
             note: typeof x === 'string' ? '' : (x.note || ''),
         })).filter((x) => x.name) : [];
         state.diplomacy = {
+            ...state.diplomacy,
             allies: mapDip(parsed.diplomacy.allies),
             rivals: mapDip(parsed.diplomacy.rivals),
             atWar: mapDip(parsed.diplomacy.atWar),
@@ -204,14 +206,19 @@ export async function initializeCountryFromAI(app) {
         }));
     }
 
-    // Cabinet (always 6 fixed roles)
+    // Cabinet (always 9 fixed roles: 6 ministers + 3 service chiefs)
     const rawCab = Array.isArray(parsed.cabinet) ? parsed.cabinet : [];
     state.cabinet = CABINET_ROLES.map((role) => {
-        const m = rawCab.find((c) => c.roleKey === role.key || c.roleTitle === role.title);
+        const m = rawCab.find(
+            (c) => c.roleKey === role.key
+                || c.roleTitle === role.title
+                || (role.key === 'military' && c.roleTitle === '军事部长'),
+        );
         return {
             roleKey: role.key,
             roleTitle: role.title,
             name: m?.name || '',
+            specialTrait: m?.specialTrait || '',
             positiveTrait: m?.positiveTrait || '',
             negativeTrait: m?.negativeTrait || '',
             notes: m?.notes || '',
@@ -850,4 +857,44 @@ export async function generateWorldNewsFromAI(app) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return article;
+}
+
+export async function generateAcquisitionsFromAI(app) {
+    const state = app.state;
+    const defaults = buildAcquisitionsPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.acquisitions, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.market) ? parsed.market : [];
+    if (!list.length) throw new Error('AI 未返回有效的组织清单');
+
+    const validOrigins = new Set(['domestic', 'ally', 'neutral', 'rival', 'overlord']);
+    const added = list.map((o, i) => ({
+        id: uid('orgm'),
+        name: o.name || `目标组织 ${i + 1}`,
+        type: o.type || 'investment',
+        country: o.country || '',
+        origin: validOrigins.has(o.origin) ? o.origin : 'domestic',
+        ppCost: Math.max(5, Math.round(toNumber(o.ppCost, 60))),
+        cashCost: Math.max(5, Math.round(toNumber(o.cashCost, 80))),
+        dailyCashIncome: Math.max(0, toNumber(o.dailyCashIncome, 0)),
+        leaderName: o.leaderName || '',
+        buff: o.buff || '',
+        desc: o.desc || '',
+    }));
+
+    if (!state.acquisitions) state.acquisitions = { currencyName: '亿日元', cash: 100, cashPerPP: 1, anomalyEnabled: false, owned: [], market: [] };
+    if (!Array.isArray(state.acquisitions.market)) state.acquisitions.market = [];
+    state.acquisitions.market.unshift(...added);
+    addHistoryLog(state, `AI 梳理了 ${added.length} 家全球可参考收购组织清单`, 'decision');
+    saveChatState(state, { immediate: true });
+    return added;
 }

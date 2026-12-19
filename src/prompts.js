@@ -124,9 +124,12 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     { "roleKey": "prime_minister", "roleTitle": "国家总理", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
     { "roleKey": "foreign", "roleTitle": "外交部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
     { "roleKey": "interior", "roleTitle": "内政宣传部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
-    { "roleKey": "military", "roleTitle": "军事部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "military", "roleTitle": "国防部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
     { "roleKey": "economy", "roleTitle": "经济部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
-    { "roleKey": "industry", "roleTitle": "工业部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" }
+    { "roleKey": "industry", "roleTitle": "工业部长", "name": "姓名", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "army_chief", "roleTitle": "陆军总司令", "name": "姓名", "specialTrait": "专属军事特性，如 装甲先锋：+20%装甲兵攻击与防御", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "navy_chief", "roleTitle": "海军总司令", "name": "姓名", "specialTrait": "专属军事特性，如 决战学说：+15%主力舰攻击与索敌", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" },
+    { "roleKey": "air_chief", "roleTitle": "空军总司令", "name": "姓名", "specialTrait": "专属军事特性，如 演习爱好者：每天+0.5三军经验 / 作战理论家：+30%军事理论研究速度", "positiveTrait": "正面特质", "negativeTrait": "负面特质", "notes": "" }
   ],
   "mios": [
     {
@@ -591,6 +594,50 @@ ${chatContextText || '（暂无）'}
   "body": "120~240 字新闻正文，结合上述真实进展",
   "reactions": "各国/国际市场简要反应（1~2 句）",
   "category": "综合|军事|外交|经济|科技|危机"
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildAcquisitionsPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const allies = (state.diplomacy?.allies || []).map((x) => x.name).join('、') || '暂无';
+    const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '暂无';
+    const anomaly = Boolean(state.acquisitions?.anomalyEnabled);
+    const currency = state.acquisitions?.currencyName || '亿日元';
+
+    const systemPrompt = `你是大战略全球资本、情报与组织收购顾问。
+请根据当前国家、剧本时间、盟友与竞争对手，生成 8~10 家贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
+严格返回合法 JSON 对象，不要附加解释文字。
+- type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}
+- origin 只能取：domestic（本国资产）| ally（盟友国资产）| neutral（中立国资产）| rival（竞争国资产）| overlord（宗主国资产）
+- 优先生成 5~7 家 domestic 或 ally 资产（供玩家收购），再附上 2~3 家 rival / overlord 资产作为国际格局对照！
+- 组织覆盖尽量丰富（银行投资、民用实业、军工制造、矿产能源、媒体电视台、涉黑组织、私人佣兵、太空探索、科研机构、慈善机构${anomaly ? '，且必须包含 1~2 家类似 SCP基金会/脑叶公司/联邦控制局 的异常收容和控制机构' : ''}）。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+结算货币单位：${currency}
+盟友：${allies}
+竞争对手：${rivals}
+世界是否存在异常/灵能现象：${anomaly ? '是（必须包含 anomaly 异常收容与控制机构）' : '否'}
+
+严格按以下 JSON 格式返回：
+{
+  "market": [
+    {
+      "name": "真实或贴合剧本的组织名（如 三井住友银行 / 三菱重工 / 宇树科技 / NHK / 瓦格纳 / SpaceX）",
+      "type": "investment|civilian_mfg|defense_mfg|mining_energy|media|underworld|pmc|space|research|charity${anomaly ? '|anomaly' : ''}",
+      "country": "所属国家名",
+      "origin": "domestic|ally|neutral|rival|overlord",
+      "ppCost": 60,
+      "cashCost": 80,
+      "dailyCashIncome": 0.5,
+      "leaderName": "负责人姓名/代号",
+      "buff": "提供的具体国家/个人加成（资金/工厂建造速度/研究速度/太空运力/军事情报/合法性/PP/海外军事行动）",
+      "desc": "机构背景与影响力简述"
+    }
+  ]
 }`;
 
     return { systemPrompt, userPrompt };

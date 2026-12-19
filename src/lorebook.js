@@ -9,6 +9,7 @@ import {
     ESPIONAGE_OPERATION_TYPES,
     LOREBOOK_ENTRY_KEYS,
     LOREBOOK_ENTRY_PREFIX,
+    ORGANIZATION_TYPES,
     SPACE_MILESTONE_DEFS,
     TRADE_LAWS,
 } from './constants.js';
@@ -54,8 +55,16 @@ function buildLorebookSections(state) {
         })
         .join('\n') || '- 无';
     const cabinetMd = (state.cabinet || [])
-        .map((c) => `- **${c.roleTitle}**：${c.name || '空缺'}（+${c.positiveTrait || '无'} / -${c.negativeTrait || '无'}）`)
+        .map((c) => `- **${c.roleTitle}**：${c.name || '空缺'}${c.specialTrait ? `（★${c.specialTrait}）` : ''}（+${c.positiveTrait || '无'} / -${c.negativeTrait || '无'}）`)
         .join('\n');
+    const acq = state.acquisitions || {};
+    const ownedOrgsMd = (acq.owned || [])
+        .map((o) => {
+            const tLabel = ORGANIZATION_TYPES.find((t) => t.key === o.type)?.label || o.type;
+            const owner = o.ownership === 'state' ? '国家管辖(间接听命)' : `玩家私人控股(控制力 ${Math.round(o.controlPct || 35)}%)`;
+            return `- **${o.name}** [${tLabel}｜${owner}]${o.leaderName ? ` 负责人:${o.leaderName}` : ''}：${o.buff || ''}`;
+        })
+        .join('\n') || '- 无';
     const mioMd = (state.mios || [])
         .map((m) => {
             const unlocked = (m.talents || []).filter((t) => t.unlocked).map((t) => `${t.name}(${t.effect})`).join('、') || '无';
@@ -120,7 +129,7 @@ function buildLorebookSections(state) {
             keys: ['经济', 'GDP', '财政', '预算', '工厂', '民工', '军工', '工业', '超级工程', '建设', '产能', '通胀', '债务', '贸易'],
             constant: allConstant,
             order: 92,
-            content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}（${ec.growthRate || ''}）｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}`,
+            content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}（${ec.growthRate || ''}）｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}\n\n## 私人资金与已收购/控股组织\n- 玩家可用资金：${acq.cash ?? 0} ${acq.currencyName || '亿日元'}｜汇率：${acq.cashPerPP || 1} ${acq.currencyName || '亿日元'} ↔ 1 PP\n- 世界异常/灵能现象：${acq.anomalyEnabled ? '存在（已解锁异常收容和控制机构）' : '无'}\n${ownedOrgsMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.military,

@@ -213,7 +213,7 @@ function initExtension() {
     mountFloatingButton();
     mountMagicWandMenuItem();
     bindSTEvents();
-    console.log(`[${EXTENSION_NAME}] Loaded v0.3.0`);
+    console.log(`[${EXTENSION_NAME}] Loaded v0.4.0`);
 }
 
 if (typeof jQuery !== 'undefined') {
