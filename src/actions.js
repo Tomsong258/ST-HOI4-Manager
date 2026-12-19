@@ -16,6 +16,7 @@ import {
     buildMegaprojectsPrompts,
     buildSpaceProgramPrompts,
     buildSpecialProjectsPrompts,
+    buildTechTreePrompts,
     buildTurnUpdatePrompts,
     buildWorldNewsPrompts,
     resolvePromptWithOverride,
@@ -886,7 +887,7 @@ export async function generateAcquisitionsFromAI(app) {
         origin: validOrigins.has(o.origin) ? o.origin : 'domestic',
         ppCost: Math.max(5, Math.round(toNumber(o.ppCost, 60))),
         cashCost: Math.max(5, Math.round(toNumber(o.cashCost, 80))),
-        dailyCashIncome: Math.max(0, toNumber(o.dailyCashIncome, 0)),
+        monthlyCashIncome: Math.max(0, toNumber(o.monthlyCashIncome, toNumber(o.dailyCashIncome, 0) * 30)),
         leaderName: o.leaderName || '',
         buff: o.buff || '',
         desc: o.desc || '',
@@ -938,4 +939,57 @@ export async function generateCabinetPoolFromAI(app) {
     addHistoryLog(state, `AI 生成了 ${added.length} 位其他党派/派系内阁与统帅备选人才`, 'info');
     saveChatState(state, { immediate: true });
     return added;
+}
+
+export async function generateTechTreeFromAI(app) {
+    const state = app.state;
+    const defaults = buildTechTreePrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.techtree, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.nodes) ? parsed.nodes : [];
+    if (!list.length) throw new Error('AI 未返回有效的科技树节点');
+
+    const validBranches = new Set(['army', 'navy', 'air', 'electronics', 'industry', 'nuclear_missile', 'space', 'doctrine']);
+    const nodes = list.map((n, i) => ({
+        id: String(n.id || `tech_${i + 1}`),
+        branch: validBranches.has(n.branch) ? n.branch : 'army',
+        tier: Math.max(1, Math.round(toNumber(n.tier, 1))),
+        title: n.title || `科技 ${i + 1}`,
+        days: Math.max(14, Math.round(toNumber(n.days, 80))),
+        progressDays: n.status === 'completed' ? Math.max(14, Math.round(toNumber(n.days, 80))) : 0,
+        status: n.status === 'completed' ? 'completed' : 'locked',
+        prereqId: n.prereqId ? String(n.prereqId) : null,
+        effect: n.effect || '',
+        unlocksPart: n.unlocksPart || '',
+        designerCat: n.branch === 'navy' ? 'navy' : n.branch === 'air' ? 'aircraft' : n.branch === 'army' ? 'tank' : '',
+        researchBonusPct: toNumber(n.researchBonusPct, 0),
+        spaceBonusPct: toNumber(n.spaceBonusPct, 0),
+        unlocksSpecial: n.unlocksSpecial || null,
+        mioId: '',
+    }));
+
+    if (!state.techTree) state.techTree = { nodes: [] };
+    state.techTree.nodes = nodes;
+    // Recompute initial availability
+    const byId = new Map(nodes.map((x) => [x.id, x]));
+    for (const node of nodes) {
+        if (node.status === 'completed') continue;
+        const pre = node.prereqId ? byId.get(node.prereqId) : null;
+        node.status = !node.prereqId || (pre && pre.status === 'completed') ? 'available' : 'locked';
+    }
+    addHistoryLog(state, `AI 定制生成了科技树（共 ${nodes.length} 个节点）`, 'tech');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return nodes;
 }

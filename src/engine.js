@@ -210,6 +210,67 @@ export function estimateEspionageSuccessPct(ownLevel, targetLevel = 3) {
     return clamp(own.baseSuccessPct + diff * 12, 5, 95);
 }
 
+export function recomputeTechAvailability(state) {
+    const nodes = state.techTree?.nodes || [];
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    for (const node of nodes) {
+        if (node.status === 'completed' || node.status === 'active') continue;
+        const pre = node.prereqId ? byId.get(node.prereqId) : null;
+        node.status = !node.prereqId || (pre && pre.status === 'completed') ? 'available' : 'locked';
+    }
+}
+
+export function completeTechNode(state, node, summary = null) {
+    if (!node || node.status === 'completed') return;
+    node.status = 'completed';
+    node.progressDays = Math.max(1, toNumber(node.days, 80));
+    const date = state.overview?.date || state.settings?.scenarioDate || '';
+    if (!Array.isArray(state.research.completed)) state.research.completed = [];
+    if (!state.research.completed.some((t) => t.name === node.title)) {
+        state.research.completed.unshift({
+            id: node.id || uid('tech'),
+            name: node.title,
+            category: node.branch,
+            completedDate: date,
+            effect: node.effect || '',
+        });
+    }
+    if (toNumber(node.researchBonusPct, 0) > 0) {
+        state.research.speedBonusPct = toNumber(state.research.speedBonusPct, 0) + toNumber(node.researchBonusPct, 0);
+    }
+    if (toNumber(node.spaceBonusPct, 0) > 0) {
+        state.space.researchBonusPct = toNumber(state.space.researchBonusPct, 0) + toNumber(node.spaceBonusPct, 0);
+        state.space.unlocked = true;
+    }
+    if (node.unlocksSpecial?.name && state.specialProjects) {
+        if (!Array.isArray(state.specialProjects.projects)) state.specialProjects.projects = [];
+        if (!state.specialProjects.projects.some((p) => p.name === node.unlocksSpecial.name)) {
+            state.specialProjects.projects.unshift({
+                id: uid('spj'),
+                name: node.unlocksSpecial.name,
+                facilityType: node.unlocksSpecial.facilityType || 'nuclear',
+                phase: 'theory',
+                breakthroughCost: 15,
+                totalDays: 240,
+                progressDays: 0,
+                riskLevel: node.unlocksSpecial.riskLevel || '高',
+                status: 'available',
+                desc: `由科技树【${node.title}】前置突破解锁`,
+                effect: node.unlocksSpecial.effect || '',
+                prototypeNote: `前沿原型测试阶段，可能引发震动全球的重大突破或事故`,
+                deployedToArmaments: false,
+            });
+            state.specialProjects.breakthroughPoints = Number((toNumber(state.specialProjects.breakthroughPoints, 0) + 5).toFixed(1));
+            addHistoryLog(state, `科技【${node.title}】解锁了新的特殊计划备选：【${node.unlocksSpecial.name}】（突破点 +5）`, 'special');
+            summary?.events?.push(`解锁特殊计划：【${node.unlocksSpecial.name}】`);
+        }
+    }
+    recomputeTechAvailability(state);
+    addHistoryLog(state, `科技树完成研发：【${node.title}】${node.effect ? '（' + node.effect + '）' : ''}`, 'tech');
+    summary?.completedResearch?.push(node.title);
+    summary?.events?.push(`科技完成：【${node.title}】`);
+}
+
 export function applyDecisionEffects(state, dec) {
     const ef = dec?.effects || {};
     const changed = [];
@@ -357,6 +418,21 @@ export function advanceDays(state, rawDays) {
         }
     }
     state.research.active = remainingRes;
+
+    // 3.5 Tech Tree active nodes progression
+    for (const node of (state.techTree?.nodes || [])) {
+        if (node.status !== 'active') continue;
+        const mio = (state.mios || []).find((m) => m.id === node.mioId);
+        const mioMod = getMioModifier(mio);
+        const speedMult = 1 + (globalResBonus + mioMod.researchPct) / 100;
+        node.progressDays = toNumber(node.progressDays, 0) + days * speedMult;
+        if (mio) {
+            grantMioXp(mio, days * 0.6, days * 1.0, summary.events);
+        }
+        if (node.progressDays >= Math.max(1, toNumber(node.days, 80))) {
+            completeTechNode(state, node, summary);
+        }
+    }
 
     // 4. Espionage agency upgrade (60 days, max Lv.5, +1 spy per level) & operations
     const up = state.espionage?.upgradeProgress;
@@ -523,7 +599,10 @@ export function advanceDays(state, rawDays) {
                 }
             }
             const effFactor = org.ownership === 'state' ? 1 : (clamp(toNumber(org.controlPct, 35), 0, 100) / 100);
-            const inc = toNumber(org.dailyCashIncome, 0) * effFactor * days;
+            const monthly = org.monthlyCashIncome !== undefined
+                ? toNumber(org.monthlyCashIncome, 0)
+                : toNumber(org.dailyCashIncome, 0) * 30;
+            const inc = monthly * effFactor * (days / 30);
             if (inc > 0) cashGain += inc;
         }
         if (cashGain > 0) {

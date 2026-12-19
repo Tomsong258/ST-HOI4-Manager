@@ -812,3 +812,65 @@
 .hoi4m-chrono-special { border-left-color: #a876c4; }
 .hoi4m-chrono-industry { border-left-color: var(--hoi4m-ok); }
 .hoi4m-chrono-decision { border-left-color: var(--hoi4m-primary); }
+
+/* Linear Tech Tree Panel */
+.hoi4m-tech-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+}
+.hoi4m-tech-arrow {
+    display: flex;
+    align-items: center;
+    color: var(--hoi4m-muted);
+    font-size: 16px;
+    flex-shrink: 0;
+}
+.hoi4m-tech-card {
+    min-width: 220px;
+    max-width: 245px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--hoi4m-border);
+    border-top: 3px solid var(--br-color, var(--hoi4m-accent));
+    background: rgba(15, 20, 28, 0.78);
+}
+.hoi4m-tech-card.is-completed {
+    background: rgba(31, 59, 44, 0.55);
+    border-color: rgba(63, 157, 95, 0.65);
+}
+.hoi4m-tech-card.is-active {
+    background: rgba(58, 49, 24, 0.6);
+    border-color: rgba(212, 166, 58, 0.8);
+}
+.hoi4m-tech-card.is-available {
+    border-color: rgba(59, 124, 196, 0.75);
+}
+.hoi4m-tech-card.is-locked {
+    opacity: 0.62;
+}
+.hoi4m-tech-title { font-size: 13px; color: #f3f6fb; line-height: 1.3; }
+.hoi4m-tech-effect { font-size: 11.5px; color: #cbd5e1; }
+.hoi4m-tech-tag {
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(59, 124, 196, 0.16);
+    color: #93c5fd;
+}
+.hoi4m-tag-space { background: rgba(143, 107, 201, 0.2); color: #d4baff; }
+.hoi4m-tag-special { background: rgba(217, 107, 39, 0.22); color: #ffc08a; }
+.hoi4m-tech-actions {
+    margin-top: auto;
+    padding-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}

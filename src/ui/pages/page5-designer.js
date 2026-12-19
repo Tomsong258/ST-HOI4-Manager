@@ -19,6 +19,9 @@ let activeCategory = 'infantry';
 export function renderPage5Designer(container, app) {
     const state = app.state;
     const blueprints = (state.designer?.blueprints || []).filter((b) => b.category === activeCategory);
+    const unlockedTechParts = (state.techTree?.nodes || []).filter(
+        (n) => n.status === 'completed' && n.unlocksPart && (n.designerCat === activeCategory || (activeCategory === 'infantry' && n.branch === 'army') || (activeCategory === 'tank' && n.branch === 'army')),
+    );
 
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
@@ -48,6 +51,14 @@ export function renderPage5Designer(container, app) {
                 </button>
             `).join('')}
         </div>
+
+        ${unlockedTechParts.length ? `
+        <div class="hoi4m-card" style="padding:9px 12px;">
+            <div class="hoi4m-inline-group" style="gap:8px;">
+                <span class="hoi4m-muted"><strong><i class="fa-solid fa-microchip"></i> 已解锁科技部件参考：</strong></span>
+                ${unlockedTechParts.map((t) => `<span class="hoi4m-badge hoi4m-badge-ok" title="${escapeHtml(t.effect || '')}">${escapeHtml(t.title)}：${escapeHtml(t.unlocksPart)}</span>`).join('')}
+            </div>
+        </div>` : ''}
 
         <div class="hoi4m-list" style="margin-top:12px;">
             ${blueprints.length === 0 ? `

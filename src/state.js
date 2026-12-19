@@ -11,6 +11,7 @@ import {
     MAX_SNAPSHOTS,
     STORAGE_PREFIX,
 } from './constants.js';
+import { createDefaultTechTree } from './tech-tree-data.js';
 import { deepClone, uid } from './utils/dom.js';
 
 export function getSTContext() {
@@ -131,6 +132,10 @@ export function createDefaultState() {
         // [{ id, roleKey, roleTitle, name, party, specialTrait, positiveTrait, negativeTrait, notes }]
         mios: [],
         // mio item: { id, name, specialty, level, xp, xpToNext, funds, boundTo, talents: [{ id, name, branch, effect, unlocked, costLevel }] }
+        techTree: {
+            nodes: createDefaultTechTree(),
+            // [{ id, branch, tier, title, days, progressDays, status: 'locked'|'available'|'active'|'completed', prereqId, effect, unlocksPart, designerCat, researchBonusPct, spaceBonusPct, unlocksSpecial, mioId }]
+        },
         focusTree: {
             activeTree: 'main', // 'main' | 'hidden'
             activeFocusId: null,
@@ -191,9 +196,9 @@ export function createDefaultState() {
             cashPerPP: 1, // 1 单位现金 = 1 PP（可自定义，如 1 亿日元 ↔ 1 点 PP）
             anomalyEnabled: false, // 世界上是否存在异常或灵能现象（解锁异常收容和控制机构）
             owned: [],
-            // { id, name, type, country, origin, ownership: 'state'|'private', controlPct, dailyControlGain, dailyCashIncome, buff, leaderName, leaderTrustNote, notes }
+            // { id, name, type, country, origin, ownership: 'state'|'private', controlPct, dailyControlGain, monthlyCashIncome, buff, leaderName, leaderTrustNote, notes }
             market: [],
-            // { id, name, type, country, origin, ppCost, cashCost, dailyCashIncome, buff, leaderName, desc }
+            // { id, name, type, country, origin, ppCost, cashCost, monthlyCashIncome, buff, leaderName, desc }
         },
         decisions: deepClone(DEFAULT_DECISIONS),
         worldNews: [],

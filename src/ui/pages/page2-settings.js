@@ -16,6 +16,7 @@ import {
     buildMegaprojectsPrompts,
     buildSpaceProgramPrompts,
     buildSpecialProjectsPrompts,
+    buildTechTreePrompts,
     buildTurnUpdatePrompts,
     buildWorldNewsPrompts,
 } from '../../prompts.js';
@@ -141,6 +142,7 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('turn', '回合结算', state.customPrompts)}
                     ${renderPromptTab('focus', '主国策树', state.customPrompts)}
                     ${renderPromptTab('hiddenFocus', '隐藏国策树', state.customPrompts)}
+                    ${renderPromptTab('techtree', '科技树', state.customPrompts)}
                     ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
                     ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
                     ${renderPromptTab('space', '太空计划', state.customPrompts)}
@@ -219,6 +221,7 @@ export function renderPage2Settings(container, app) {
         }
         if (tab === 'focus') return buildFocusTreePrompts({ state, hidden: false });
         if (tab === 'hiddenFocus') return buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
+        if (tab === 'techtree') return buildTechTreePrompts({ state });
         if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
         if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
         if (tab === 'space') return buildSpaceProgramPrompts({ state });

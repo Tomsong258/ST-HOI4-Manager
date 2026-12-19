@@ -119,7 +119,7 @@ export function renderPage11Acquisitions(container, app) {
                         <div class="hoi4m-row-item">
                             <input class="hoi4m-input hoi4m-w-sm" data-owned="${i}" data-k="leaderName" value="${escapeHtml(o.leaderName || '')}" placeholder="负责人" />
                             <input class="hoi4m-input hoi4m-flex-1" data-owned="${i}" data-k="buff" value="${escapeHtml(o.buff || '')}" placeholder="提供加成/功能" />
-                            <label class="hoi4m-inline-label">日收益 <input type="number" step="0.1" class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="dailyCashIncome" data-num="1" value="${escapeHtml(o.dailyCashIncome ?? 0)}" /> ${escapeHtml(cur)}</label>
+                            <label class="hoi4m-inline-label">月收益 <input type="number" step="0.5" class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="monthlyCashIncome" data-num="1" value="${escapeHtml(o.monthlyCashIncome ?? Number(((o.dailyCashIncome || 0) * 30).toFixed(1)))}" /> ${escapeHtml(cur)}/月</label>
                             ${!isState ? `<label class="hoi4m-inline-label">控制力 <input type="number" min="0" max="100" class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="controlPct" data-num="1" value="${escapeHtml(Math.round(ctrl))}" />%</label>` : ''}
                         </div>
                         ${!isState ? `
@@ -181,7 +181,7 @@ export function renderPage11Acquisitions(container, app) {
                         <input class="hoi4m-input" data-mkt="${realIdx}" data-k="buff" value="${escapeHtml(m.buff || '')}" placeholder="加成效果（资金/建造/科研/太空/情报/合法性/海外行动）" />
                         ${m.desc ? `<small class="hoi4m-muted">${escapeHtml(m.desc)}</small>` : ''}
                         <div class="hoi4m-flex-between" style="align-items:center;margin-top:4px;">
-                            <small class="hoi4m-muted">国家收购 ${m.ppCost} PP ｜ 私人收购 ${m.cashCost} ${escapeHtml(cur)} ｜ 日收益 ${m.dailyCashIncome ?? 0}</small>
+                            <small class="hoi4m-muted">国家收购 ${m.ppCost} PP ｜ 私人收购 ${m.cashCost} ${escapeHtml(cur)} ｜ 月收益 ${m.monthlyCashIncome ?? Number(((m.dailyCashIncome || 0) * 30).toFixed(1))}</small>
                             ${blocked ? `
                                 <span class="hoi4m-badge hoi4m-badge-danger">${anomalyLocked ? '未开启异常/灵能现象' : `不可收购（${oMeta.label}）`}</span>
                             ` : `
@@ -268,7 +268,7 @@ export function renderPage11Acquisitions(container, app) {
             ownership: 'private',
             controlPct: 100,
             dailyControlGain: 0.6,
-            dailyCashIncome: 0,
+            monthlyCashIncome: 0,
             leaderName: '',
             buff: '',
             notes: '',
@@ -286,7 +286,7 @@ export function renderPage11Acquisitions(container, app) {
             origin: 'domestic',
             ppCost: 60,
             cashCost: 80,
-            dailyCashIncome: 0.5,
+            monthlyCashIncome: 15,
             leaderName: '',
             buff: '',
             desc: '',
@@ -341,7 +341,7 @@ export function renderPage11Acquisitions(container, app) {
             ownership: mode,
             controlPct: mode === 'state' ? 100 : 35,
             dailyControlGain: 0.6,
-            dailyCashIncome: toNumber(m.dailyCashIncome, 0),
+            monthlyCashIncome: m.monthlyCashIncome ?? Number((toNumber(m.dailyCashIncome, 0) * 30).toFixed(1)),
             leaderName: m.leaderName || '',
             buff: m.buff || '',
             notes: m.desc || '',

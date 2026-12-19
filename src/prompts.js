@@ -632,7 +632,7 @@ export function buildAcquisitionsPrompts({ state }) {
       "origin": "domestic|ally|neutral|rival|overlord",
       "ppCost": 60,
       "cashCost": 80,
-      "dailyCashIncome": 0.5,
+      "monthlyCashIncome": 15,
       "leaderName": "负责人姓名/代号",
       "buff": "提供的具体国家/个人加成（资金/工厂建造速度/研究速度/太空运力/军事情报/合法性/PP/海外军事行动）",
       "desc": "机构背景与影响力简述"
@@ -671,6 +671,44 @@ export function buildCabinetPoolPrompts({ state }) {
       "specialTrait": "三军统帅专属特性（文官可留空）",
       "positiveTrait": "正面特质",
       "negativeTrait": "负面特质"
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildTechTreePrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '';
+
+    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请为目标国家按剧本时代定制一套 8 大线性科技分支的科技树 JSON（每分支 4~5 个节点，tier 从 1 到 5 递增，后一级 prereqId 指向前一级 id）。
+严格返回合法 JSON 对象，不要附加解释文字。
+- branch 只能取：army | navy | air | electronics | industry | nuclear_missile | space | doctrine
+- 工业与建筑分支建议包含常温超导材料、先进医疗等内容。
+- 可为海陆空节点填写 unlocksPart（联动装备设计），为前沿节点填写 unlocksSpecial（联动特殊计划）。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+工业水平：${indLevel}
+
+严格按以下 JSON 格式返回：
+{
+  "nodes": [
+    {
+      "id": "army_1",
+      "branch": "army|navy|air|electronics|industry|nuclear_missile|space|doctrine",
+      "tier": 1,
+      "title": "科技名称",
+      "days": 80,
+      "status": "completed|available|locked",
+      "prereqId": null,
+      "effect": "效果描述",
+      "unlocksPart": "解锁装备部件（可选）",
+      "researchBonusPct": 0,
+      "spaceBonusPct": 0,
+      "unlocksSpecial": null
     }
   ]
 }`;
