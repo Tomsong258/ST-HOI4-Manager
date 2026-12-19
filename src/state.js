@@ -127,6 +127,8 @@ export function createDefaultState() {
         },
         issues: [], // [{ id, title, desc, severity: 'low'|'medium'|'high' }]
         cabinet: createEmptyCabinet(),
+        cabinetPool: [],
+        // [{ id, roleKey, roleTitle, name, party, specialTrait, positiveTrait, negativeTrait, notes }]
         mios: [],
         // mio item: { id, name, specialty, level, xp, xpToNext, funds, boundTo, talents: [{ id, name, branch, effect, unlocked, costLevel }] }
         focusTree: {

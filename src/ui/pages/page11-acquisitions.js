@@ -94,6 +94,7 @@ export function renderPage11Acquisitions(container, app) {
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-crown"></i> 已收购 / 控股组织（${acq.owned.length}）</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-acq-add-owned">+ 手动添加机构</button>
             </div>
             <div class="hoi4m-list">
                 ${acq.owned.map((o, i) => {
@@ -104,10 +105,15 @@ export function renderPage11Acquisitions(container, app) {
                     <div class="hoi4m-subcard" style="border-color:${isState ? 'rgba(59,124,196,0.6)' : 'rgba(212,166,58,0.6)'};">
                         <div class="hoi4m-row-item">
                             <i class="fa-solid ${tMeta.icon}" style="color:var(--hoi4m-accent);"></i>
-                            <strong style="font-size:14px;">${escapeHtml(o.name)}</strong>
-                            <span class="hoi4m-badge">${tMeta.label}</span>
-                            <span class="hoi4m-badge ${isState ? 'hoi4m-badge-accent' : 'hoi4m-badge-ok'}">${isState ? '国家管辖（间接听命）' : `私人控股（控制力 ${Math.round(ctrl)}%）`}</span>
-                            ${o.country ? `<span class="hoi4m-muted">${escapeHtml(o.country)}</span>` : ''}
+                            <input class="hoi4m-input hoi4m-w-md" style="font-weight:600;" data-owned="${i}" data-k="name" value="${escapeHtml(o.name)}" placeholder="机构名称" />
+                            <select class="hoi4m-select hoi4m-w-sm" data-owned="${i}" data-k="type">
+                                ${ORGANIZATION_TYPES.map((tp) => `<option value="${tp.key}" ${o.type === tp.key ? 'selected' : ''}>${tp.label}</option>`).join('')}
+                            </select>
+                            <select class="hoi4m-select hoi4m-w-sm" data-owned="${i}" data-k="ownership">
+                                <option value="state" ${isState ? 'selected' : ''}>国家管辖（间接听命）</option>
+                                <option value="private" ${!isState ? 'selected' : ''}>私人控股（直接听命）</option>
+                            </select>
+                            <input class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="country" value="${escapeHtml(o.country || '')}" placeholder="所属国" />
                             <button type="button" class="hoi4m-icon-btn" style="margin-left:auto;" data-del-owned="${i}" title="剥离/移除">✕</button>
                         </div>
                         <div class="hoi4m-row-item">
@@ -252,6 +258,25 @@ export function renderPage11Acquisitions(container, app) {
         }
     });
 
+    container.querySelector('#hoi4m-acq-add-owned')?.addEventListener('click', () => {
+        acq.owned.unshift({
+            id: uid('orgo'),
+            name: '新控股机构',
+            type: activeOrgType === 'all' ? 'investment' : activeOrgType,
+            country: state.overview?.countryName || '',
+            origin: 'domestic',
+            ownership: 'private',
+            controlPct: 100,
+            dailyControlGain: 0.6,
+            dailyCashIncome: 0,
+            leaderName: '',
+            buff: '',
+            notes: '',
+        });
+        app.saveState({ immediate: true });
+        renderPage11Acquisitions(container, app);
+    });
+
     container.querySelector('#hoi4m-acq-add-custom')?.addEventListener('click', () => {
         acq.market.unshift({
             id: uid('orgm'),
@@ -348,7 +373,7 @@ export function renderPage11Acquisitions(container, app) {
             });
         });
     };
-    bindArr('data-owned', acq.owned, ['controlPct']);
+    bindArr('data-owned', acq.owned, ['controlPct', 'ownership', 'type']);
     bindArr('data-mkt', acq.market, ['origin', 'type']);
 
     container.querySelectorAll('[data-del-owned]').forEach((b) => b.addEventListener('click', () => { acq.owned.splice(Number(b.dataset.delOwned), 1); app.saveState(); renderPage11Acquisitions(container, app); }));

@@ -8,6 +8,7 @@ import { advanceDays, applySocialRiftChange, recomputeFocusAvailability, syncDef
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
     buildAcquisitionsPrompts,
+    buildCabinetPoolPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
     buildFocusTreePrompts,
@@ -895,6 +896,46 @@ export async function generateAcquisitionsFromAI(app) {
     if (!Array.isArray(state.acquisitions.market)) state.acquisitions.market = [];
     state.acquisitions.market.unshift(...added);
     addHistoryLog(state, `AI 梳理了 ${added.length} 家全球可参考收购组织清单`, 'decision');
+    saveChatState(state, { immediate: true });
+    return added;
+}
+
+export async function generateCabinetPoolFromAI(app) {
+    const state = app.state;
+    const defaults = buildCabinetPoolPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.cabinetPool, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.candidates) ? parsed.candidates : [];
+    if (!list.length) throw new Error('AI 未返回有效的备选人才数组');
+
+    const roleMap = new Map(CABINET_ROLES.map((r) => [r.key, r]));
+    const added = list.map((c, i) => {
+        const meta = roleMap.get(c.roleKey) || CABINET_ROLES[i % CABINET_ROLES.length];
+        return {
+            id: uid('cand'),
+            roleKey: meta.key,
+            roleTitle: meta.title,
+            name: c.name || `备选人 ${i + 1}`,
+            party: c.party || '在野派系',
+            specialTrait: c.specialTrait || '',
+            positiveTrait: c.positiveTrait || '',
+            negativeTrait: c.negativeTrait || '',
+            notes: c.notes || '',
+        };
+    });
+
+    if (!Array.isArray(state.cabinetPool)) state.cabinetPool = [];
+    state.cabinetPool.unshift(...added);
+    addHistoryLog(state, `AI 生成了 ${added.length} 位其他党派/派系内阁与统帅备选人才`, 'info');
     saveChatState(state, { immediate: true });
     return added;
 }

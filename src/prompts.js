@@ -643,6 +643,41 @@ export function buildAcquisitionsPrompts({ state }) {
     return { systemPrompt, userPrompt };
 }
 
+export function buildCabinetPoolPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const ruling = state.overview?.rulingParty || '现执政党';
+    const currentNames = (state.cabinet || []).map((c) => `${c.roleTitle}:${c.name || '空缺'}`).join('、');
+
+    const systemPrompt = `你是《钢铁雄心4》风格的政治人物与军事将领数据库策划师。
+请为目标国家生成 9~12 位来自**其他党派、在野派系、军方不同派系或技术官僚集团**的“备用内阁与三军统帅人才”，供玩家花费 150 政治点数进行任免替换。
+严格返回合法 JSON 对象，不要附加解释文字。
+- roleKey 只能取：prime_minister | foreign | interior | military | economy | industry | army_chief | navy_chief | air_chief
+- 对 army_chief / navy_chief / air_chief 请务必填写极具钢4特色的 specialTrait（如“装甲先锋：+20%装甲兵攻击与防御”“作战理论家：+30%军事理论研究速度”“演习爱好者：每天+0.5三军经验”）。
+- 尽量避免与现任内阁重名。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+当前执政党/派系：${ruling}
+现任内阁成员：${currentNames}
+
+严格按以下 JSON 格式返回：
+{
+  "candidates": [
+    {
+      "roleKey": "prime_minister|foreign|interior|military|economy|industry|army_chief|navy_chief|air_chief",
+      "name": "备选人物姓名",
+      "party": "所属党派或派系（如 反对党/保守派/改革派/军方鹰派/技术官僚）",
+      "specialTrait": "三军统帅专属特性（文官可留空）",
+      "positiveTrait": "正面特质",
+      "negativeTrait": "负面特质"
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
 /**
  * Resolve custom prompt overrides saved by the player (supports optional placeholders).
  */

@@ -4,6 +4,7 @@
  * 6. Active Focus  7. Diplomacy  8. Domestic Issues  9. Cabinet (6)  10. MIO Talent Trees
  */
 
+import { generateCabinetPoolFromAI } from '../../actions.js';
 import {
     CABINET_ROLES,
     CONSCRIPTION_LAWS,
@@ -26,8 +27,11 @@ import {
 import { addHistoryLog } from '../../state.js';
 import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
+let activePoolRole = 'all';
+
 export function renderPage3Domestic(container, app) {
     const state = app.state;
+    if (!Array.isArray(state.cabinetPool)) state.cabinetPool = [];
     if (!state.laws) state.laws = { conscription: 'volunteer', economyMob: 'civilian', trade: 'export' };
     if (!Array.isArray(state.diplomacy.organizations)) state.diplomacy.organizations = [];
     if (!Array.isArray(state.diplomacy.sanctions)) state.diplomacy.sanctions = [];
@@ -437,7 +441,15 @@ export function renderPage3Domestic(container, app) {
 
         <!-- 9. 当前内阁成员与三军总司令（共 9 名） -->
         <section class="hoi4m-card">
-            <h3><i class="fa-solid fa-users"></i> 9. 当前内阁成员与三军总司令（共 9 名）</h3>
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-users"></i> 9. 当前内阁成员与三军总司令（共 9 名）</h3>
+                <div class="hoi4m-inline-group">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-cab-ai-pool">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI 生成其他党派备选人才
+                    </button>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-cab-add-pool">+ 手动添加备选</button>
+                </div>
+            </div>
             <div class="hoi4m-grid-3">
                 ${(state.cabinet || []).map((c, i) => {
                     const roleMeta = CABINET_ROLES.find((r) => r.key === c.roleKey) || {};
@@ -453,6 +465,45 @@ export function renderPage3Domestic(container, app) {
                         <input class="hoi4m-input hoi4m-input-neg" data-arr="cabinet" data-idx="${i}" data-k="negativeTrait" value="${escapeHtml(c.negativeTrait)}" placeholder="－ 负面特质" />
                     </div>`;
                 }).join('')}
+            </div>
+
+            <div class="hoi4m-sub-section">
+                <div class="hoi4m-card-head">
+                    <strong><i class="fa-solid fa-user-plus"></i> 备用人才池（其他党派 / 派系备选，替换需花费 <span class="hoi4m-text-ok">150 PP</span> · 当前 PP ${Math.round(toNumber(ov.politicalPower, 0))}）</strong>
+                </div>
+                <div class="hoi4m-tabs" style="margin-bottom:8px;">
+                    <button type="button" class="hoi4m-tab ${activePoolRole === 'all' ? 'is-active' : ''}" data-pool-role="all">全部 (${state.cabinetPool.length})</button>
+                    ${CABINET_ROLES.map((r) => {
+                        const cnt = state.cabinetPool.filter((x) => x.roleKey === r.key).length;
+                        return `<button type="button" class="hoi4m-tab ${activePoolRole === r.key ? 'is-active' : ''}" data-pool-role="${r.key}">${r.title}${cnt ? ` <span class="hoi4m-tab-count">${cnt}</span>` : ''}</button>`;
+                    }).join('')}
+                </div>
+                <div class="hoi4m-grid-3">
+                    ${state.cabinetPool
+                        .filter((cand) => activePoolRole === 'all' || cand.roleKey === activePoolRole)
+                        .map((cand) => {
+                            const pi = state.cabinetPool.indexOf(cand);
+                            const roleMeta = CABINET_ROLES.find((r) => r.key === cand.roleKey) || CABINET_ROLES[0];
+                            const canAfford = toNumber(ov.politicalPower, 0) >= 150;
+                            return `
+                            <div class="hoi4m-subcard">
+                                <div class="hoi4m-row-item">
+                                    <select class="hoi4m-select hoi4m-w-sm" data-pool="${pi}" data-k="roleKey">
+                                        ${CABINET_ROLES.map((r) => `<option value="${r.key}" ${cand.roleKey === r.key ? 'selected' : ''}>${r.title}</option>`).join('')}
+                                    </select>
+                                    <input class="hoi4m-input hoi4m-flex-1" data-pool="${pi}" data-k="party" value="${escapeHtml(cand.party || '')}" placeholder="党派/派系" />
+                                    <button type="button" class="hoi4m-icon-btn" data-del-pool="${pi}">✕</button>
+                                </div>
+                                <input class="hoi4m-input" data-pool="${pi}" data-k="name" value="${escapeHtml(cand.name || '')}" placeholder="备选姓名" />
+                                ${roleMeta.isCommander ? `<input class="hoi4m-input" style="border-color:rgba(212,166,58,0.55);" data-pool="${pi}" data-k="specialTrait" value="${escapeHtml(cand.specialTrait || '')}" placeholder="★ 专属军事特性" />` : ''}
+                                <input class="hoi4m-input hoi4m-input-pos" data-pool="${pi}" data-k="positiveTrait" value="${escapeHtml(cand.positiveTrait || '')}" placeholder="＋ 正面特质" />
+                                <input class="hoi4m-input hoi4m-input-neg" data-pool="${pi}" data-k="negativeTrait" value="${escapeHtml(cand.negativeTrait || '')}" placeholder="－ 负面特质" />
+                                <button type="button" class="hoi4m-btn hoi4m-btn-sm ${canAfford ? 'hoi4m-btn-accent' : 'hoi4m-btn-secondary'}" data-swap-pool="${pi}" ${canAfford ? '' : 'disabled'}>
+                                    <i class="fa-solid fa-repeat"></i> 任免替换 (-150 PP)
+                                </button>
+                            </div>`;
+                        }).join('') || '<p class="hoi4m-muted">备用人才池为空，可点击右上“AI 生成其他党派备选人才”或“+ 手动添加备选”。</p>'}
+                </div>
             </div>
         </section>
 
@@ -649,6 +700,122 @@ export function renderPage3Domestic(container, app) {
         app.saveState({ immediate: true });
         showToast('已取消情报机构升级并释放 10 座民用工厂', 'info');
         renderPage3Domestic(container, app);
+    });
+
+    container.querySelector('#hoi4m-cab-ai-pool')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 生成中...';
+        try {
+            const added = await generateCabinetPoolFromAI(app);
+            showToast(`已生成 ${added.length} 位备选人才！`, 'success');
+            renderPage3Domestic(container, app);
+        } catch (err) {
+            showToast(`生成备选人才失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-cab-add-pool')?.addEventListener('click', () => {
+        const roleKey = activePoolRole === 'all' ? 'prime_minister' : activePoolRole;
+        const meta = CABINET_ROLES.find((r) => r.key === roleKey) || CABINET_ROLES[0];
+        state.cabinetPool.unshift({
+            id: uid('cand'),
+            roleKey: meta.key,
+            roleTitle: meta.title,
+            name: '新备选人员',
+            party: '在野派系',
+            specialTrait: '',
+            positiveTrait: '',
+            negativeTrait: '',
+            notes: '',
+        });
+        app.saveState();
+        renderPage3Domestic(container, app);
+    });
+
+    container.querySelectorAll('[data-pool-role]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            activePoolRole = btn.dataset.poolRole;
+            renderPage3Domestic(container, app);
+        });
+    });
+
+    container.querySelectorAll('[data-pool]').forEach((el) => {
+        el.addEventListener('change', () => {
+            const cand = state.cabinetPool[Number(el.dataset.pool)];
+            if (!cand) return;
+            cand[el.dataset.k] = el.value;
+            if (el.dataset.k === 'roleKey') {
+                const meta = CABINET_ROLES.find((r) => r.key === el.value);
+                if (meta) cand.roleTitle = meta.title;
+                renderPage3Domestic(container, app);
+            }
+            app.saveState();
+        });
+    });
+
+    container.querySelectorAll('[data-del-pool]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.cabinetPool.splice(Number(btn.dataset.delPool), 1);
+            app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+
+    container.querySelectorAll('[data-swap-pool]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.swapPool);
+            const cand = state.cabinetPool[idx];
+            if (!cand) return;
+            const curPP = toNumber(state.overview.politicalPower, 0);
+            if (curPP < 150) {
+                showToast(`政治点数不足！任免替换内阁/统帅需要 150 PP（当前 ${Math.round(curPP)}）`, 'warning');
+                return;
+            }
+            const slotIdx = (state.cabinet || []).findIndex((c) => c.roleKey === cand.roleKey);
+            if (slotIdx === -1) return;
+            const prev = state.cabinet[slotIdx];
+            state.overview.politicalPower = Number((curPP - 150).toFixed(1));
+            state.cabinetPool.splice(idx, 1);
+
+            // Place outgoing minister back into the talent pool if they had a name
+            if (prev?.name?.trim()) {
+                state.cabinetPool.unshift({
+                    id: uid('cand'),
+                    roleKey: prev.roleKey,
+                    roleTitle: prev.roleTitle,
+                    name: prev.name,
+                    party: state.overview?.rulingParty || '原执政内阁',
+                    specialTrait: prev.specialTrait || '',
+                    positiveTrait: prev.positiveTrait || '',
+                    negativeTrait: prev.negativeTrait || '',
+                    notes: prev.notes || '',
+                });
+            }
+
+            state.cabinet[slotIdx] = {
+                roleKey: prev.roleKey,
+                roleTitle: prev.roleTitle,
+                name: cand.name,
+                specialTrait: cand.specialTrait || '',
+                positiveTrait: cand.positiveTrait || '',
+                negativeTrait: cand.negativeTrait || '',
+                notes: cand.notes || '',
+            };
+            addHistoryLog(
+                state,
+                `花费 150 PP 任免【${prev.roleTitle}】：${prev.name || '空缺'} → ${cand.name}（${cand.party || '备选派系'}）`,
+                'decision',
+            );
+            app.saveState({ immediate: true });
+            app.refreshHeader();
+            showToast(`已替换【${prev.roleTitle}】：${cand.name}（-150 PP）`, 'success');
+            renderPage3Domestic(container, app);
+        });
     });
 
     container.querySelector('#hoi4m-unlock-nukes')?.addEventListener('click', () => {
