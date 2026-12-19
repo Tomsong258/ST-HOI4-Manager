@@ -49,6 +49,14 @@ export function renderPage2Settings(container, app) {
                 </div>
 
                 <div class="hoi4m-field">
+                    <label>世界书注入策略（防遗忘 vs 省 Token）</label>
+                    <label class="hoi4m-switch">
+                        <input type="checkbox" id="hoi4m-set-allconst" ${s.allConstant !== false ? 'checked' : ''} />
+                        <span>${s.allConstant !== false ? '全部 7 条常驻（推荐：每轮推演必参考全部已填数据）' : '按关键词触发（省 Token：总览/国策/DEFCON 常驻，其余按词触发）'}</span>
+                    </label>
+                </div>
+
+                <div class="hoi4m-field">
                     <label>发送上下文条目数（最近 N 条消息）</label>
                     <input type="number" class="hoi4m-input" id="hoi4m-set-ctx" min="0" max="100" value="${escapeHtml(s.contextMessages)}" />
                 </div>
@@ -267,6 +275,12 @@ export function renderPage2Settings(container, app) {
     bindSetting('#hoi4m-set-enabled', (el) => {
         s.enabled = el.checked;
         el.nextElementSibling.textContent = s.enabled ? '已开启：填表/更新后自动同步至聊天世界书' : '已关闭：不向世界书注入任何条目';
+    });
+    bindSetting('#hoi4m-set-allconst', (el) => {
+        s.allConstant = el.checked;
+        el.nextElementSibling.textContent = s.allConstant
+            ? '全部 7 条常驻（推荐：每轮推演必参考全部已填数据）'
+            : '按关键词触发（省 Token：总览/国策/DEFCON 常驻，其余按词触发）';
     });
     bindSetting('#hoi4m-set-ctx', (el) => { s.contextMessages = Math.max(0, Number(el.value) || 0); });
     bindSetting('#hoi4m-set-interval', (el) => { s.autoUpdateInterval = Math.max(0, Number(el.value) || 0); });

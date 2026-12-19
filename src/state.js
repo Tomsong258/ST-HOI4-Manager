@@ -40,6 +40,7 @@ export function createDefaultState() {
         initialized: false,
         settings: {
             enabled: true, // 系统开关：是否写入/更新当前聊天世界书
+            allConstant: true, // 世界书 7 个条目是否全部常驻（默认开，防止主模型遗漏状态）
             countryName: '',
             scenarioDate: '2026-01-01',
             extraPrompt: '',

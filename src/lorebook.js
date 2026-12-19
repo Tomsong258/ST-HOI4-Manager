@@ -12,6 +12,7 @@ function sanitizeName(name) {
 
 function buildLorebookSections(state) {
     const defcon = DEFCON_LEVELS[state.settings?.defconLevel] || DEFCON_LEVELS[5];
+    const allConstant = state.settings?.allConstant !== false;
     const ov = state.overview || {};
     const ec = state.economy || {};
     const usage = getFactoryUsage(state);
@@ -89,22 +90,22 @@ function buildLorebookSections(state) {
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.economy,
-            keys: ['经济', 'GDP', '工厂', '民工', '军工', '工业', '超级工程', '建设'],
-            constant: false,
+            keys: ['经济', 'GDP', '财政', '预算', '工厂', '民工', '军工', '工业', '超级工程', '建设', '产能', '通胀', '债务', '贸易'],
+            constant: allConstant,
             order: 92,
             content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}（${ec.growthRate || ''}）｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.military,
-            keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '核武', '核弹', '装备', '战争'],
-            constant: false,
+            keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '战区', '舰队', '导弹', '核武', '核弹', '装备', '战争', '打仗', '进攻', '防空', '增兵', '演习'],
+            constant: allConstant,
             order: 93,
             content: `# 军事力量、装备与核武储备\n## 各军种编制\n${branchesMd}\n\n## 高级军备\n${advMd}\n\n## 核武储备\n- 状态：${state.military?.nukes?.status || '未知'}｜弹头数：${state.military?.nukes?.warheads ?? 0}\n- 制裁状态：${state.military?.nukes?.sanctioned ? `遭到严厉国际制裁（${state.military.nukes.sanctionNote || '核扩散'}）` : '无'}\n\n## 自定义装备图纸\n${bpMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.research,
-            keys: ['科研', '科技', '间谍', '情报', '内阁', '部长', '军工巨头', 'CIO', 'CIA'],
-            constant: false,
+            keys: ['科研', '科技', '研发', '间谍', '情报', '渗透', '特工', '内阁', '部长', '总理', '会议', '军工巨头', 'CIO', 'CIA', '摩萨德', '国安'],
+            constant: allConstant,
             order: 94,
             content: `# 科研、情报与内阁巨头\n## 科研项目（科研槽 ${state.research?.totalSlots || 0}｜总科研加成 +${(state.research?.speedBonusPct || 0) + (state.space?.researchBonusPct || 0)}%）\n${activeTech}\n- 已掌握代表科技：${doneTech}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${state.espionage?.agencyLevel || 1}｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
         },
@@ -117,8 +118,8 @@ function buildLorebookSections(state) {
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.space,
-            keys: ['太空', '火箭', '探测器', '卫星', '月球', '火星', '前哨站', '历史'],
-            constant: false,
+            keys: ['太空', '航天', '火箭', '探测器', '卫星', '发射', '轨道', '月球', '火星', '前哨站', '历史', '事件'],
+            constant: allConstant,
             order: 96,
             content: `# 太空计划与历史日志\n${spaceMd}\n\n## 近期历史事件日志\n${logMd}`,
         },

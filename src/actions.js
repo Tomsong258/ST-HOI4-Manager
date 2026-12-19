@@ -315,13 +315,23 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         chatContextText,
         defconLevel: state.settings?.defconLevel || 5,
     });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.turn, {
+    const turnOverride = state.customPrompts?.turn;
+    let { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, turnOverride, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
         STATE: stateSummaryMarkdown,
         CHAT: chatContextText,
     });
+    // Guardrail: if a custom turn prompt removed {{STATE}} or {{CHAT}}, always append them so turn 2+ stays grounded
+    if (turnOverride?.userPrompt?.trim()) {
+        if (!turnOverride.userPrompt.includes('{{STATE}}') && !userPrompt.includes(stateSummaryMarkdown.slice(0, 24))) {
+            userPrompt += `\n\n【当前国家状态摘要（来自上一轮已保存的世界书基准数据）】\n${stateSummaryMarkdown}`;
+        }
+        if (!turnOverride.userPrompt.includes('{{CHAT}}') && !userPrompt.includes(chatContextText.slice(0, 24))) {
+            userPrompt += `\n\n【最近聊天记录】\n${chatContextText}`;
+        }
+    }
 
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,

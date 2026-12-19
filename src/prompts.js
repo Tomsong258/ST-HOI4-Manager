@@ -163,15 +163,17 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
 export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, defconLevel }) {
     const defcon = DEFCON_LEVELS[defconLevel] || DEFCON_LEVELS[5];
     const systemPrompt = `你是大战略角色扮演的“回合结算与状态追踪器”。
-请对比当前国家状态与最新聊天记录，判断游戏内日期推进了多少天（若未推进则填 0），并提取发生了变化的状态字段。
-注意：
-- 工厂占用、国策剩余天数、科研进度、建造进度、产量与巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要返回 narrative/剧情导致的变化！
-- 若聊天中发生重大危机（如遭遇核打击、政变、重大战争爆发等），可将 triggerHiddenFocus 设为 true 并说明原因。
-- 严格返回合法 JSON 对象，不要附加任何说明文字。`;
+请严格遵循以下规则：
+1. 【基准锁定】你必须以【当前国家状态摘要】（上一轮已写入世界书的全部既有数据）作为唯一基准进行增量推演，绝不可无视、遗忘或擅自推翻既有数值与设定。
+2. 【增量更新】仅根据【最近聊天记录】中新发生的剧情事实，输出发生变化的状态字段（Delta / 新增 / 移除）；聊天未提及的模块一律填 0、null 或空数组，保持原样。
+3. 【本地硬公式协作】工厂占用、国策剩余天数、科研进度、建造进度、军工产量与巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要判断 daysPassed 与剧情/叙事导致的变化！
+4. 【剧变触发】若聊天中发生重大危机（如遭遇核打击、政变、重大战争爆发等），可将 triggerHiddenFocus 设为 true 并说明原因。
+5. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
 
-    const userPrompt = `【当前 DEFCON 档位】${defcon.code} ${defcon.label}
+    const userPrompt = `【当前 DEFCON 档位与推演准则】
+${defcon.prompt}
 
-【当前国家状态摘要】
+【当前国家状态摘要（来自上一轮已保存的世界书基准数据）】
 ${stateSummaryMarkdown}
 
 【最近聊天记录】
@@ -231,6 +233,9 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const ideology = state.overview?.ideology || '';
     const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
+    const ecoBrief = `工业水平：${state.economy?.industrialLevel || '未知'}｜经济状态：${state.economy?.economyState || '未知'}｜民工 ${state.economy?.civilianFactories ?? 0} / 军工 ${state.economy?.militaryFactories ?? 0}`;
+    const nukeBrief = `${state.military?.nukes?.status || '未知'}（${state.military?.nukes?.warheads ?? 0} 枚）`;
+    const dipBrief = `盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}`;
 
     const systemPrompt = `你是《钢铁雄心4》国策树设计师。请为指定国家设计结构清晰、具战略分支与最终路线的国策树 JSON。
 严格要求：
@@ -266,6 +271,10 @@ JSON 格式：
   ]
 }`
         : `请为【${country}】（${date}，当前政体/意识形态：${state.overview?.government || ''} / ${ideology}，当前主要问题：${issues}）生成一套**完整国策树**。
+当前基准数据参考：
+- ${ecoBrief}
+- 核武：${nukeBrief}
+- 外交：${dipBrief}
 注意包含民生线、军事线、科技线、政治线与至少 2-3 条互斥最终路线。
 
 JSON 格式：
