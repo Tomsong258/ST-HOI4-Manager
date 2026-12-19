@@ -54,17 +54,22 @@ export function renderPage1Api(container, app) {
                 </div>
 
                 <div class="hoi4m-field hoi4m-span-2">
-                    <label>模型名称</label>
+                    <label>模型名称（可从下拉框直接选择，也可手动输入）</label>
                     <div class="hoi4m-inline-group">
-                        <input type="text" class="hoi4m-input" id="hoi4m-api-model" list="hoi4m-model-datalist" value="${escapeHtml(api.model)}" placeholder="${api.mode === 'gemini' ? 'gemini-2.5-flash / gemini-2.5-pro' : 'gpt-4o-mini / gemini-2.5-pro ...'}" />
-                        <datalist id="hoi4m-model-datalist">
-                            ${models.map((m) => `<option value="${escapeHtml(m)}"></option>`).join('')}
-                        </datalist>
+                        <input type="text" class="hoi4m-input hoi4m-flex-1" id="hoi4m-api-model" value="${escapeHtml(api.model)}" placeholder="${api.mode === 'gemini' ? 'gemini-2.5-flash / gemini-2.5-pro' : 'gpt-4o-mini / gemini-2.5-pro ...'}" />
                         <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-fetch-models">
                             <i class="fa-solid fa-rotate"></i> 拉取模型列表
                         </button>
                     </div>
-                    ${models.length ? `<small class="hoi4m-muted">已缓存 ${models.length} 个模型，可在输入框下拉中选择。</small>` : ''}
+                    ${models.length ? `
+                    <div class="hoi4m-inline-group" style="margin-top:6px;">
+                        <select class="hoi4m-select hoi4m-flex-1" id="hoi4m-api-model-select">
+                            <option value="">— 从已拉取的 ${models.length} 个模型中选择 —</option>
+                            ${models.map((m) => `<option value="${escapeHtml(m)}" ${m === api.model ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+                        </select>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-clear-models" title="清空已缓存模型">清空</button>
+                    </div>
+                    ` : ''}
                 </div>
                 ` : ''}
 
@@ -120,6 +125,22 @@ export function renderPage1Api(container, app) {
     container.querySelector('#hoi4m-toggle-key')?.addEventListener('click', () => {
         const inp = container.querySelector('#hoi4m-api-key');
         inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    container.querySelector('#hoi4m-api-model-select')?.addEventListener('change', (e) => {
+        const picked = e.target.value;
+        if (!picked) return;
+        const modelEl = container.querySelector('#hoi4m-api-model');
+        if (modelEl) modelEl.value = picked;
+        api.model = picked;
+        app.saveGlobal();
+        showToast(`已选择模型：${picked}`, 'info');
+    });
+
+    container.querySelector('#hoi4m-clear-models')?.addEventListener('click', () => {
+        api.cachedModels = [];
+        app.saveGlobal();
+        renderPage1Api(container, app);
     });
 
     container.querySelector('#hoi4m-api-save')?.addEventListener('click', () => {
