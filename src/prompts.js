@@ -402,7 +402,8 @@ export function buildSpaceProgramPrompts({ state }) {
 
     const systemPrompt = `你是国家级航天工程总设计师（熟悉 NASA Artemis、CNSA 探月/天宫、SpaceX Starship、ESA、Roscosmos 等真实航天体系）。
 请根据指定国家的剧本时间、国力与工业水平，设计一套贴合现实（或剧本设定）的完整太空计划 JSON，严格返回合法 JSON 对象，不要附加解释文字。
-- 包含：航天机构名称与年度预算、运载火箭(2~3款)、探测器/载人飞船(2~3款)、航天基础设施(发射场/空间站/深空测控网/低轨星座 2~4 项)、当前/规划发射任务(2~3项)、以及已达成的太空里程碑 key。
+- 包含：航天机构名称、航天常驻占用民工数(civFactories)、在轨卫星总数(satellitesInOrbit)、是否与盟友共享实时情报(shareIntelWithAllies)、运载火箭(2~3款)、探测器/载人飞船(2~3款)、航天基础设施(发射场/空间站/深空测控网/低轨星座 2~4 项)、当前/规划发射任务(2~3项)、以及已达成的太空里程碑 key。
+- 注意：satellitesInOrbit 参考现实（如美国 2026 年含星链在轨超 10000 颗、中国约 1000~2000 颗、欧/俄/日约几十到数百颗）。
 - 若该国是航天弱国，请缩减为探空火箭、合作发射卫星或小型遥感卫星计划；若为超级大国，请给出完整的重型可复用火箭、载人登月、火星探测与巨型星座规划。
 - milestones 只能从以下 key 选择：satellite, crewed_orbit, eva, space_station, constellation, lunar_sample, crewed_lunar, lunar_outpost, mars_landing, mars_sample, asteroid, crewed_mars, deep_space。`;
 
@@ -413,7 +414,9 @@ GDP：${gdp}｜工业水平：${indLevel}｜DEFCON：${defcon}
 请严格按以下 JSON 格式返回：
 {
   "agencyName": "如 国家航天局 / NASA / ESA",
-  "annualBudget": "如 180 亿美元 / 年",
+  "civFactories": 35,
+  "satellitesInOrbit": 1200,
+  "shareIntelWithAllies": false,
   "rockets": [
     {
       "name": "火箭型号",

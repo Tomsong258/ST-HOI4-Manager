@@ -20,7 +20,7 @@ export function renderPage6Industry(container, app) {
 
         <div class="hoi4m-grid-2">
             <div class="hoi4m-card hoi4m-kpi-card">
-                <div class="hoi4m-kpi-label">民用工厂占用（含情报升级 ${usage.intelCiv} 座 · 特殊实验设施 ${usage.specialCiv || 0} 座）</div>
+                <div class="hoi4m-kpi-label">民用工厂占用（含情报升级 ${usage.intelCiv} · 实验设施 ${usage.specialCiv || 0} · 航天 ${usage.spaceCiv || 0}）</div>
                 <div class="hoi4m-kpi-value">
                     <span>${usage.usedCiv} / ${usage.totalCiv}</span>
                     <small class="${usage.freeCiv < 0 ? 'hoi4m-text-danger' : 'hoi4m-text-ok'}">空闲 ${usage.freeCiv}</small>

@@ -635,7 +635,9 @@ export async function generateSpaceProgramFromAI(app) {
 
     const sp = state.space;
     if (parsed.agencyName) sp.agencyName = parsed.agencyName;
-    if (parsed.annualBudget) sp.annualBudget = parsed.annualBudget;
+    if (parsed.civFactories !== undefined) sp.civFactories = Math.max(0, Math.round(toNumber(parsed.civFactories, 0)));
+    if (parsed.satellitesInOrbit !== undefined) sp.satellitesInOrbit = Math.max(0, Math.round(toNumber(parsed.satellitesInOrbit, 0)));
+    if (typeof parsed.shareIntelWithAllies === 'boolean') sp.shareIntelWithAllies = parsed.shareIntelWithAllies;
 
     const rockets = Array.isArray(parsed.rockets)
         ? parsed.rockets.map((r, i) => ({

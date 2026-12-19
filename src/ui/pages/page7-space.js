@@ -6,6 +6,7 @@
 
 import { generateSpaceProgramFromAI } from '../../actions.js';
 import { SPACE_DEMO_PRESET, SPACE_MILESTONE_DEFS, SPACE_MISSION_PHASES } from '../../constants.js';
+import { getFactoryUsage, getSatelliteIntelTier } from '../../engine.js';
 import { deepClone, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
 export function renderPage7Space(container, app) {
@@ -19,6 +20,8 @@ export function renderPage7Space(container, app) {
     if (!Array.isArray(sp.outposts)) sp.outposts = [];
 
     const locked = state.unlocks?.space && !state.unlocks.space.unlocked && !state.unlocks.space.forceUnlocked && !sp.forceUnlocked;
+    const satTier = getSatelliteIntelTier(sp.satellitesInOrbit || 0, Boolean(sp.shareIntelWithAllies));
+    const usage = getFactoryUsage(state);
 
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
@@ -53,10 +56,27 @@ export function renderPage7Space(container, app) {
                     <label>航天机构名称</label>
                     <input class="hoi4m-input" id="hoi4m-sp-agency" value="${escapeHtml(sp.agencyName || '')}" placeholder="如 CNSA 国家航天局 / NASA / ESA" />
                 </div>
-                <div class="hoi4m-field hoi4m-span-2">
-                    <label>年度航天预算</label>
-                    <input class="hoi4m-input" id="hoi4m-sp-budget" value="${escapeHtml(sp.annualBudget || '')}" placeholder="如 180 亿美元 / 年" />
+                <div class="hoi4m-field">
+                    <label>航天占用民工（当前空闲 ${usage.freeCiv} 座）</label>
+                    <input type="number" min="0" class="hoi4m-input" id="hoi4m-sp-civ" value="${escapeHtml(sp.civFactories ?? 0)}" />
                 </div>
+                <div class="hoi4m-field">
+                    <label>在轨卫星数（颗）</label>
+                    <input type="number" min="0" class="hoi4m-input" id="hoi4m-sp-sats" value="${escapeHtml(sp.satellitesInOrbit ?? 0)}" />
+                </div>
+            </div>
+            <div class="hoi4m-sub-section" style="margin-top:10px;padding-top:8px;">
+                <div class="hoi4m-card-head" style="margin-bottom:4px;">
+                    <div>
+                        <span class="hoi4m-badge ${satTier.level >= 5 ? 'hoi4m-badge-ok' : 'hoi4m-badge-accent'}">${satTier.label}</span>
+                        <span class="hoi4m-muted" style="margin-left:6px;">间谍情报加成 <strong>+${satTier.intelBonusPct}%</strong> ｜ 军队协同加成 <strong>+${satTier.militaryBonusPct}%</strong></span>
+                    </div>
+                    <label class="hoi4m-switch">
+                        <input type="checkbox" id="hoi4m-sp-share" ${sp.shareIntelWithAllies ? 'checked' : ''} />
+                        <span>向盟友实时共享天基情报（盟友海陆空军同步获得加成）</span>
+                    </label>
+                </div>
+                <p class="hoi4m-muted" style="margin:0;">${escapeHtml(satTier.desc)}</p>
             </div>
             <div class="hoi4m-sub-section">
                 <div class="hoi4m-card-head">
@@ -247,7 +267,9 @@ export function renderPage7Space(container, app) {
     container.querySelector('#hoi4m-sp-load-demo')?.addEventListener('click', () => {
         const demo = deepClone(SPACE_DEMO_PRESET);
         sp.agencyName = demo.agencyName;
-        sp.annualBudget = demo.annualBudget;
+        sp.civFactories = demo.civFactories ?? 35;
+        sp.satellitesInOrbit = demo.satellitesInOrbit ?? 1000;
+        sp.shareIntelWithAllies = Boolean(demo.shareIntelWithAllies);
         sp.rockets = demo.rockets.map((r) => ({ id: uid('rk'), ...r }));
         sp.probes = demo.probes.map((p) => ({ id: uid('pb'), ...p }));
         sp.facilities = demo.facilities.map((f) => ({ id: uid('fac'), ...f }));
@@ -274,7 +296,21 @@ export function renderPage7Space(container, app) {
     });
 
     container.querySelector('#hoi4m-sp-agency')?.addEventListener('change', (e) => { sp.agencyName = e.target.value; app.saveState(); });
-    container.querySelector('#hoi4m-sp-budget')?.addEventListener('change', (e) => { sp.annualBudget = e.target.value; app.saveState(); });
+    container.querySelector('#hoi4m-sp-civ')?.addEventListener('change', (e) => {
+        sp.civFactories = Math.max(0, Math.round(toNumber(e.target.value, 0)));
+        app.saveState();
+        renderPage7Space(container, app);
+    });
+    container.querySelector('#hoi4m-sp-sats')?.addEventListener('change', (e) => {
+        sp.satellitesInOrbit = Math.max(0, Math.round(toNumber(e.target.value, 0)));
+        app.saveState();
+        renderPage7Space(container, app);
+    });
+    container.querySelector('#hoi4m-sp-share')?.addEventListener('change', (e) => {
+        sp.shareIntelWithAllies = e.target.checked;
+        app.saveState();
+        renderPage7Space(container, app);
+    });
 
     container.querySelectorAll('[data-sp-ms]').forEach((cb) => {
         cb.addEventListener('change', () => {

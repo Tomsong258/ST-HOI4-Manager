@@ -23,7 +23,11 @@ export function getFactoryUsage(state) {
         .filter((f) => f.status === 'building')
         .reduce((sum, f) => sum + Math.max(0, toNumber(f.civFactories, 0)), 0);
 
-    const usedCiv = projectCiv + intelCiv + specialCiv;
+    const spaceCiv = (state.space?.unlocked || state.space?.forceUnlocked)
+        ? Math.max(0, toNumber(state.space?.civFactories, 0))
+        : 0;
+
+    const usedCiv = projectCiv + intelCiv + specialCiv + spaceCiv;
     const freeCiv = totalCiv - usedCiv;
 
     const usedMil = (state.industry?.militaryLines || [])
@@ -31,7 +35,28 @@ export function getFactoryUsage(state) {
         .reduce((sum, l) => sum + Math.max(0, toNumber(l.milFactories, 0)), 0);
     const freeMil = totalMil - usedMil;
 
-    return { totalCiv, projectCiv, intelCiv, specialCiv, usedCiv, freeCiv, totalMil, usedMil, freeMil };
+    return { totalCiv, projectCiv, intelCiv, specialCiv, spaceCiv, usedCiv, freeCiv, totalMil, usedMil, freeMil };
+}
+
+export function getSatelliteIntelTier(count, shareWithAllies = false) {
+    const n = Math.max(0, Math.round(toNumber(count, 0)));
+    const allyText = shareWithAllies ? '（已开启实时共享：盟友海陆空军同步获得加成）' : '';
+    if (n >= 10000) {
+        return { level: 6, label: '天基全域透明化', intelBonusPct: 50, militaryBonusPct: 35, desc: `地球上任何国家的大规模军事调动均无法瞒过本国情报部门；军队协同与精确打击达到巅峰${allyText}` };
+    }
+    if (n >= 5000) {
+        return { level: 5, label: '全天候太空情报网', intelBonusPct: 35, militaryBonusPct: 25, desc: `敌国大规模部队集结难以隐匿，间谍情报与预警能力大幅提升${allyText}` };
+    }
+    if (n >= 1000) {
+        return { level: 4, label: '准实时全球态势感知', intelBonusPct: 25, militaryBonusPct: 18, desc: `高频卫星重访监控全球热点，显著降低被突袭风险${allyText}` };
+    }
+    if (n >= 100) {
+        return { level: 3, label: '全球重点监控网', intelBonusPct: 15, militaryBonusPct: 10, desc: `覆盖主要战区与海域的侦察、导航与中继通信支持${allyText}` };
+    }
+    if (n >= 10) {
+        return { level: 2, label: '区域侦察与通信', intelBonusPct: 5, militaryBonusPct: 5, desc: `具备周边区域卫星侦察与基础军队协同能力${allyText}` };
+    }
+    return { level: 1, label: '基础/空白', intelBonusPct: 0, militaryBonusPct: 0, desc: '仅具备极有限的气象/通信支持，情报加成微弱' };
 }
 
 export function getCurrentFocusNode(state) {

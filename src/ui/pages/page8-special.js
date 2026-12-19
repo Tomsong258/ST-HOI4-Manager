@@ -44,7 +44,7 @@ export function renderPage8Special(container, app) {
                 <div class="hoi4m-inline-group">
                     ${SPECIAL_FACILITY_TYPES.map((ft) => `
                         <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-build-fac="${ft.key}">
-                            <i class="fa-solid ${ft.icon}"></i> 建 ${ft.label.split(' ')[0]}
+                            <i class="fa-solid ${ft.icon}"></i> 建造${ft.shortLabel || ft.label}
                         </button>
                     `).join('')}
                 </div>
@@ -87,7 +87,7 @@ export function renderPage8Special(container, app) {
                         <div class="hoi4m-row-item">
                             <input class="hoi4m-input hoi4m-flex-1" data-sci="${i}" data-k="name" value="${escapeHtml(sc.name)}" placeholder="姓名" />
                             <select class="hoi4m-select hoi4m-w-xs" data-sci="${i}" data-k="field">
-                                ${SPECIAL_FACILITY_TYPES.map((ft) => `<option value="${ft.key}" ${sc.field === ft.key ? 'selected' : ''}>${ft.label.split(' ')[0]}</option>`).join('')}
+                                ${SPECIAL_FACILITY_TYPES.map((ft) => `<option value="${ft.key}" ${sc.field === ft.key ? 'selected' : ''}>${ft.shortLabel || ft.label}</option>`).join('')}
                             </select>
                             <button type="button" class="hoi4m-icon-btn" data-del-sci="${i}">✕</button>
                         </div>

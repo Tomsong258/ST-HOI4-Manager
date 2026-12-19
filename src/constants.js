@@ -245,7 +245,9 @@ export const SPACE_MISSION_PHASES = [
 
 export const SPACE_DEMO_PRESET = {
     agencyName: '国家航天局（2026 现实示范）',
-    annualBudget: '约 180 亿美元',
+    civFactories: 35,
+    satellitesInOrbit: 1000,
+    shareIntelWithAllies: false,
     rockets: [
         {
             name: '长征五号 / SLS 级重型火箭',
@@ -400,13 +402,38 @@ export const CIVILIAN_BUILDING_PRESETS = [
         buff: '竣工后稳定度 +3%，缓解民众不满',
         rewardStabilityDelta: 3,
     },
+    {
+        name: '战略导弹发射井群',
+        type: 'civilian',
+        civFactories: 18,
+        ppCost: 0,
+        totalDays: 160,
+        buff: '增强战略核/常规威慑与二次反击生存率，加固指挥掩体',
+    },
+    {
+        name: '太空发射设施与总装厂房',
+        type: 'civilian',
+        civFactories: 25,
+        ppCost: 0,
+        totalDays: 180,
+        buff: '提升重型火箭年发射频次与深空载荷保障能力',
+    },
+    {
+        name: '高新技术与金融产业园区',
+        type: 'civilian',
+        civFactories: 22,
+        ppCost: 0,
+        totalDays: 150,
+        buff: '竣工后民工 +8，显著提升 GDP 增速、资本活力与科研效率',
+        rewardCivDelta: 8,
+    },
 ];
 
 export const SPECIAL_FACILITY_TYPES = [
-    { key: 'nuclear', label: '核物理 / 能源实验室', icon: 'fa-atom', defaultName: '国家核物理与能源实验室' },
-    { key: 'aero', label: '空气动力 / 航天试验场', icon: 'fa-plane-up', defaultName: '高超音速与空天试验基地' },
-    { key: 'land_sea', label: '陆海战实验基地', icon: 'fa-crosshairs', defaultName: '先进陆海战武器实验中心' },
-    { key: 'cyber_ai', label: '赛博与 AI 超算中心', icon: 'fa-brain', defaultName: '国家级战略 AI 与量子超算中心' },
+    { key: 'nuclear', label: '核物理 / 能源实验室', shortLabel: '核物理实验室', icon: 'fa-atom', defaultName: '国家核物理与能源实验室' },
+    { key: 'aero', label: '空气动力 / 航天试验场', shortLabel: '空天试验场', icon: 'fa-plane-up', defaultName: '高超音速与空天试验基地' },
+    { key: 'land_sea', label: '陆海战实验基地', shortLabel: '陆海战基地', icon: 'fa-crosshairs', defaultName: '先进陆海战武器实验中心' },
+    { key: 'cyber_ai', label: '赛博与 AI 超算中心', shortLabel: 'AI超算中心', icon: 'fa-brain', defaultName: '国家级战略 AI 与量子超算中心' },
 ];
 
 export const SPECIAL_PROJECT_PHASES = [

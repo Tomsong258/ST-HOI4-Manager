@@ -159,7 +159,9 @@ export function createDefaultState() {
         },
         space: {
             agencyName: '',
-            annualBudget: '',
+            civFactories: 0, // 航天工程常驻占用民用工厂数（计入页面 6 民工占用）
+            satellitesInOrbit: 0, // 在轨卫星总数（越多军队与间谍机关情报协同加成越高）
+            shareIntelWithAllies: false, // 是否将天基情报实时共享给盟友海陆空军
             unlocked: false,
             forceUnlocked: false,
             lockReason: '',

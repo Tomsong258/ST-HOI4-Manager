@@ -87,13 +87,16 @@ export function renderPage10News(container, app) {
                 `).join('')}
             </div>
             <div class="hoi4m-chronology">
-                ${filteredLogs.map((l) => `
+                ${filteredLogs.map((l) => {
+                    const realIdx = state.historyLog.indexOf(l);
+                    return `
                     <div class="hoi4m-chrono-item hoi4m-chrono-${escapeHtml(l.type || 'info')}">
                         <span class="hoi4m-chrono-date">${escapeHtml(l.date || '')}</span>
                         <span class="hoi4m-badge">${escapeHtml(LOG_TYPE_LABELS[l.type] || l.type || '事件')}</span>
                         <span class="hoi4m-chrono-text">${escapeHtml(l.text)}</span>
-                    </div>
-                `).join('') || '<p class="hoi4m-muted">当前筛选下暂无事件记录。</p>'}
+                        <button type="button" class="hoi4m-icon-btn" data-del-log="${realIdx}" title="删除此条记录">✕</button>
+                    </div>`;
+                }).join('') || '<p class="hoi4m-muted">当前筛选下暂无事件记录。</p>'}
             </div>
         </section>
     `;
@@ -135,6 +138,17 @@ export function renderPage10News(container, app) {
         btn.addEventListener('click', () => {
             activeLogFilter = btn.dataset.logFilter;
             renderPage10News(container, app);
+        });
+    });
+
+    container.querySelectorAll('[data-del-log]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.delLog);
+            if (idx >= 0 && idx < state.historyLog.length) {
+                state.historyLog.splice(idx, 1);
+                app.saveState({ immediate: true });
+                renderPage10News(container, app);
+            }
         });
     });
 
