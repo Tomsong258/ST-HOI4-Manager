@@ -2,8 +2,15 @@
  * ST-HOI4-Manager - Unified API client
  * Supports:
  *   1. st_current (reuse SillyTavern's active API via generateRaw)
- *   2. openai (OpenAI-compatible /v1/chat/completions)
- *   3. gemini (Google Gemini native generateContent)
+ *   2. openai (OpenAI-compatible /v1/chat/completions, incl. Google Playground/AI Studio reverse proxies)
+ *   3. gemini (Google Gemini native generateContent, incl. reverse proxies)
+ *
+ * Proxy hardening:
+ *   - Sends both ?key=... and x-goog-api-key / Authorization Bearer headers where appropriate
+ *   - Handles standard JSON AND SSE (text/event-stream) responses (OpenAI delta & Gemini candidates)
+ *   - Handles array-form message.content parts and strips <think>/<thought> blocks
+ *   - Auto-retries HTTP 400 when proxies reject response_format / responseMimeType / thinkingConfig
+ *   - Surfaces clear error messages for HTTP 200 wrapped errors, SAFETY blocks, and MAX_TOKENS
  */
 
 import { getSTContext } from './state.js';
@@ -21,7 +28,7 @@ function buildOpenAIEndpoint(baseUrl, path) {
     if (path === '/chat/completions' && clean.endsWith('/chat/completions')) {
         return clean;
     }
-    if (clean.endsWith('/v1') || /\/v\d+$/.test(clean)) {
+    if (clean.endsWith('/v1') || /\/v\d+(?:beta)?$/i.test(clean)) {
         return `${clean}${path}`;
     }
     return `${clean}/v1${path}`;
@@ -29,7 +36,155 @@ function buildOpenAIEndpoint(baseUrl, path) {
 
 function buildGeminiBase(baseUrl) {
     const clean = normalizeBaseUrl(baseUrl) || 'https://generativelanguage.googleapis.com';
-    return clean.replace(/\/v1beta.*$/, '').replace(/\/v1.*$/, '');
+    // Only strip trailing /v1beta, /v1, or /v1beta/models... so custom prefixes like /gemini or /api are preserved
+    return clean
+        .replace(/\/v1(?:beta|alpha)?\/models.*$/i, '')
+        .replace(/\/v1(?:beta|alpha)?$/i, '')
+        .replace(/\/+$/, '');
+}
+
+function buildGeminiHeaders(apiKey) {
+    const headers = { 'Content-Type': 'application/json' };
+    const key = String(apiKey || '').trim();
+    if (key) {
+        headers['x-goog-api-key'] = key;
+        headers.Authorization = `Bearer ${key}`;
+    }
+    return headers;
+}
+
+function stripThinkingTags(text) {
+    return String(text || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+        .trim();
+}
+
+function extractTextContent(content) {
+    if (typeof content === 'string') return content;
+    if (Array.isArray(content)) {
+        return content
+            .filter((part) => part && !part.thought && (typeof part === 'string' || typeof part.text === 'string'))
+            .map((part) => (typeof part === 'string' ? part : part.text))
+            .join('\n');
+    }
+    return '';
+}
+
+function parseSseChunks(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/);
+    const chunks = [];
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+            chunks.push(JSON.parse(payload));
+        } catch {
+            // ignore non-JSON SSE keepalives
+        }
+    }
+    return chunks;
+}
+
+function parseOpenAIResponse(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) throw new Error('接口返回内容为空');
+
+    // Case 1: SSE stream returned even though stream: false was sent
+    if (trimmed.startsWith('data:') || /\ndata:\s*\{/.test(trimmed)) {
+        const chunks = parseSseChunks(trimmed);
+        if (!chunks.length) throw new Error(`未能解析流式 SSE 返回：${trimmed.slice(0, 220)}`);
+        let out = '';
+        for (const ch of chunks) {
+            if (ch?.error?.message) throw new Error(`代理接口返回错误：${ch.error.message}`);
+            const choice = ch?.choices?.[0];
+            if (choice?.delta?.content) out += extractTextContent(choice.delta.content);
+            else if (choice?.message?.content) out += extractTextContent(choice.message.content);
+            else if (ch?.candidates?.[0]?.content?.parts) {
+                out += ch.candidates[0].content.parts
+                    .filter((p) => !p.thought && typeof p.text === 'string')
+                    .map((p) => p.text)
+                    .join('');
+            }
+        }
+        const cleaned = stripThinkingTags(out);
+        if (!cleaned) throw new Error('流式响应未包含有效正文（可能仅返回了思考内容或被截断）');
+        return cleaned;
+    }
+
+    // Case 2: Standard JSON (also gracefully accepts Gemini-native JSON wrapped by a proxy)
+    let data;
+    try {
+        data = JSON.parse(trimmed);
+    } catch (err) {
+        throw new Error(`接口返回非 JSON 内容：${trimmed.slice(0, 240)}`);
+    }
+    if (data?.error?.message) {
+        throw new Error(`接口返回错误：${data.error.message}`);
+    }
+    if (Array.isArray(data?.candidates)) {
+        return extractGeminiText(data);
+    }
+    const content = extractTextContent(data?.choices?.[0]?.message?.content);
+    const cleaned = stripThinkingTags(content);
+    if (!cleaned) {
+        const finish = data?.choices?.[0]?.finish_reason;
+        throw new Error(`OpenAI 接口未返回有效文本${finish ? `（finish_reason: ${finish}）` : ''}`);
+    }
+    return cleaned;
+}
+
+function extractGeminiText(data) {
+    if (data?.error?.message) {
+        throw new Error(`Gemini 接口返回错误：${data.error.message}`);
+    }
+    const blockReason = data?.promptFeedback?.blockReason;
+    if (blockReason) {
+        throw new Error(`Gemini 请求被安全策略拦截（blockReason: ${blockReason}）`);
+    }
+    const cand = data?.candidates?.[0];
+    const parts = cand?.content?.parts || [];
+    const text = parts
+        .filter((p) => !p.thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('\n')
+        .trim();
+    const cleaned = stripThinkingTags(text);
+    if (!cleaned) {
+        const finish = cand?.finishReason || 'UNKNOWN';
+        throw new Error(`Gemini 接口未返回有效文本（finishReason: ${finish}）`);
+    }
+    return cleaned;
+}
+
+function parseGeminiResponse(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) throw new Error('Gemini 接口返回为空');
+    if (trimmed.startsWith('data:') || /\ndata:\s*\{/.test(trimmed)) {
+        const chunks = parseSseChunks(trimmed);
+        if (!chunks.length) throw new Error(`未能解析 Gemini SSE 流式返回：${trimmed.slice(0, 220)}`);
+        let out = '';
+        for (const ch of chunks) {
+            if (ch?.error?.message) throw new Error(`Gemini 接口错误：${ch.error.message}`);
+            const parts = ch?.candidates?.[0]?.content?.parts || [];
+            out += parts
+                .filter((p) => !p.thought && typeof p.text === 'string')
+                .map((p) => p.text)
+                .join('');
+        }
+        const cleaned = stripThinkingTags(out);
+        if (!cleaned) throw new Error('Gemini 流式响应未包含有效正文');
+        return cleaned;
+    }
+    let data;
+    try {
+        data = JSON.parse(trimmed);
+    } catch {
+        throw new Error(`Gemini 接口返回非 JSON 内容：${trimmed.slice(0, 240)}`);
+    }
+    return extractGeminiText(data);
 }
 
 async function fetchWithTimeout(url, options, timeoutSeconds = 90) {
@@ -60,12 +215,12 @@ export async function callLLM({ apiConfig, systemPrompt, userPrompt, expectJson 
         if (typeof ctx.generateRaw === 'function') {
             const text = await ctx.generateRaw({ prompt: fullPrompt, systemPrompt: systemPrompt || undefined });
             if (!text) throw new Error('酒馆 API 返回为空');
-            return String(text);
+            return stripThinkingTags(String(text));
         }
         if (typeof ctx.generateQuietPrompt === 'function') {
             const text = await ctx.generateQuietPrompt(fullPrompt, false, false);
             if (!text) throw new Error('酒馆 API 返回为空');
-            return String(text);
+            return stripThinkingTags(String(text));
         }
         throw new Error('当前酒馆版本未暴露 generateRaw / generateQuietPrompt，请改用自定义 OpenAI 或 Gemini 接口。');
     }
@@ -83,6 +238,7 @@ export async function callLLM({ apiConfig, systemPrompt, userPrompt, expectJson 
             model,
             messages,
             temperature: 0.4,
+            stream: false,
         };
         if (apiConfig.reasoningLevel && apiConfig.reasoningLevel !== 'off') {
             body.reasoning_effort = apiConfig.reasoningLevel;
@@ -94,33 +250,41 @@ export async function callLLM({ apiConfig, systemPrompt, userPrompt, expectJson 
         const headers = { 'Content-Type': 'application/json' };
         if (apiConfig.apiKey) headers.Authorization = `Bearer ${apiConfig.apiKey.trim()}`;
 
-        const res = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(body) }, timeoutSeconds);
-        const text = await res.text();
-        if (!res.ok) {
-            // Retry once without response_format if provider rejects json_object
-            if (expectJson && res.status === 400 && /response_format/i.test(text)) {
+        const send = async (payload) => {
+            const r = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, timeoutSeconds);
+            return { res: r, text: await r.text() };
+        };
+
+        let { res, text } = await send(body);
+        if (!res.ok && res.status === 400) {
+            let retried = false;
+            if (body.response_format && /response_format|json_object/i.test(text)) {
                 delete body.response_format;
-                const retry = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(body) }, timeoutSeconds);
-                const retryText = await retry.text();
-                if (!retry.ok) throw new Error(`OpenAI 接口错误 (${retry.status})：${retryText.slice(0, 300)}`);
-                const retryJson = JSON.parse(retryText);
-                return retryJson?.choices?.[0]?.message?.content || '';
+                retried = true;
             }
+            if (body.reasoning_effort && /reasoning/i.test(text)) {
+                delete body.reasoning_effort;
+                retried = true;
+            }
+            if (retried) {
+                ({ res, text } = await send(body));
+            }
+        }
+        if (!res.ok) {
             throw new Error(`OpenAI 接口错误 (${res.status})：${text.slice(0, 300)}`);
         }
-        const data = JSON.parse(text);
-        const content = data?.choices?.[0]?.message?.content;
-        if (!content) throw new Error('OpenAI 接口未返回有效文本');
-        return String(content);
+        return parseOpenAIResponse(text);
     }
 
     if (mode === 'gemini') {
         const base = buildGeminiBase(apiConfig.baseUrl);
+        const isOfficial = /generativelanguage\.googleapis\.com/i.test(base);
         const model = String(apiConfig.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
         const key = String(apiConfig.apiKey || '').trim();
-        if (!key) throw new Error('请先填写 Gemini API Key');
+        if (isOfficial && !key) throw new Error('请先填写 Gemini API Key');
 
-        const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const query = key ? `?key=${encodeURIComponent(key)}` : '';
+        const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent${query}`;
         const generationConfig = { temperature: 0.4 };
         if (expectJson) generationConfig.responseMimeType = 'application/json';
         if (apiConfig.reasoningLevel && apiConfig.reasoningLevel !== 'off') {
@@ -138,43 +302,34 @@ export async function callLLM({ apiConfig, systemPrompt, userPrompt, expectJson 
             body.systemInstruction = { parts: [{ text: systemPrompt }] };
         }
 
-        const res = await fetchWithTimeout(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        }, timeoutSeconds);
+        const headers = buildGeminiHeaders(key);
+        const send = async (payload) => {
+            const r = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, timeoutSeconds);
+            return { res: r, text: await r.text() };
+        };
 
-        const text = await res.text();
-        if (!res.ok) {
-            // Retry without thinkingConfig if older Gemini model rejects it
-            if (generationConfig.thinkingConfig && res.status === 400 && /thinking/i.test(text)) {
+        let { res, text } = await send(body);
+        if (!res.ok && res.status === 400) {
+            let retried = false;
+            if (generationConfig.thinkingConfig && /thinking/i.test(text)) {
                 delete generationConfig.thinkingConfig;
-                const retry = await fetchWithTimeout(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                }, timeoutSeconds);
-                const retryText = await retry.text();
-                if (!retry.ok) throw new Error(`Gemini 接口错误 (${retry.status})：${retryText.slice(0, 300)}`);
-                return extractGeminiText(JSON.parse(retryText));
+                retried = true;
             }
+            if (generationConfig.responseMimeType && /responseMimeType|mime|json/i.test(text)) {
+                delete generationConfig.responseMimeType;
+                retried = true;
+            }
+            if (retried) {
+                ({ res, text } = await send(body));
+            }
+        }
+        if (!res.ok) {
             throw new Error(`Gemini 接口错误 (${res.status})：${text.slice(0, 300)}`);
         }
-        return extractGeminiText(JSON.parse(text));
+        return parseGeminiResponse(text);
     }
 
     throw new Error(`不支持的 API 模式：${mode}`);
-}
-
-function extractGeminiText(data) {
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    const text = parts
-        .filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
-    if (!text) throw new Error('Gemini 接口未返回有效文本');
-    return text;
 }
 
 export async function fetchModels(apiConfig) {
@@ -193,24 +348,31 @@ export async function fetchModels(apiConfig) {
         const text = await res.text();
         if (!res.ok) throw new Error(`拉取模型失败 (${res.status})：${text.slice(0, 200)}`);
         const data = JSON.parse(text);
-        const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
-        return list.map((m) => m.id || m.name).filter(Boolean).sort();
+        const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : (Array.isArray(data?.models) ? data.models : []));
+        return list.map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
     }
 
     if (mode === 'gemini') {
         const base = buildGeminiBase(apiConfig.baseUrl);
+        const isOfficial = /generativelanguage\.googleapis\.com/i.test(base);
         const key = String(apiConfig.apiKey || '').trim();
-        if (!key) throw new Error('请先填写 Gemini API Key');
-        const url = `${base}/v1beta/models?key=${encodeURIComponent(key)}`;
-        const res = await fetchWithTimeout(url, { method: 'GET' }, timeoutSeconds);
+        if (isOfficial && !key) throw new Error('请先填写 Gemini API Key');
+        const query = key ? `?key=${encodeURIComponent(key)}` : '';
+        const url = `${base}/v1beta/models${query}`;
+        const res = await fetchWithTimeout(url, { method: 'GET', headers: buildGeminiHeaders(key) }, timeoutSeconds);
         const text = await res.text();
         if (!res.ok) throw new Error(`拉取 Gemini 模型失败 (${res.status})：${text.slice(0, 200)}`);
         const data = JSON.parse(text);
-        return (data?.models || [])
-            .filter((m) => !Array.isArray(m.supportedGenerationMethods) || m.supportedGenerationMethods.includes('generateContent'))
-            .map((m) => String(m.name || '').replace(/^models\//, ''))
-            .filter(Boolean)
-            .sort();
+        // Accept both Gemini native { models: [...] } and OpenAI-style { data: [...] }
+        if (Array.isArray(data?.models)) {
+            return data.models
+                .filter((m) => !Array.isArray(m.supportedGenerationMethods) || m.supportedGenerationMethods.includes('generateContent'))
+                .map((m) => String(m.name || '').replace(/^models\//, ''))
+                .filter(Boolean)
+                .sort();
+        }
+        const list = Array.isArray(data?.data) ? data.data : [];
+        return list.map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
     }
 
     throw new Error(`不支持的模式：${mode}`);
@@ -229,10 +391,11 @@ export async function testConnection(apiConfig) {
 }
 
 /**
- * Robustly extract a JSON object from LLM text output (handles ```json fences and prose).
+ * Robustly extract a JSON object from LLM text output
+ * (strips <think>/<thought> blocks, handles ```json fences and prose).
  */
 export function parseJsonFromLLM(rawText) {
-    const text = String(rawText || '').trim();
+    const text = stripThinkingTags(rawText);
     if (!text) throw new Error('AI 返回内容为空');
 
     // Direct parse
