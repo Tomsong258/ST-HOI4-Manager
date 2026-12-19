@@ -958,7 +958,7 @@ export async function generateTechTreeFromAI(app) {
     const list = Array.isArray(parsed.nodes) ? parsed.nodes : [];
     if (!list.length) throw new Error('AI 未返回有效的科技树节点');
 
-    const validBranches = new Set(['army', 'navy', 'air', 'electronics', 'industry', 'nuclear_missile', 'space', 'doctrine']);
+    const validBranches = new Set(['army', 'navy', 'air', 'electronics', 'industry', 'materials', 'nuclear', 'missile', 'space', 'doctrine']);
     const nodes = list.map((n, i) => ({
         id: String(n.id || `tech_${i + 1}`),
         branch: validBranches.has(n.branch) ? n.branch : 'army',

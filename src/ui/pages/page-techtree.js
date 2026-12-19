@@ -1,10 +1,12 @@
 /**
  * Tech Tree Panel (inserted between Focus Tree and Equipment Designer)
- * 8 linear HOI4-style branches:
+ * 10 linear HOI4-style branches:
  *  - Army / Navy / Air (links to Equipment Designer parts & references)
  *  - Electronics & Computing
- *  - Industry & Construction (room-temp superconductors, advanced medicine)
- *  - Nuclear Theory & Missiles
+ *  - Industry & Construction (advanced medicine, infrastructure)
+ *  - Materials Science (room-temp superconductors, composites)
+ *  - Nuclear Theory & Energy (civilian nuclear power)
+ *  - Missiles & Penetration Engineering (military missiles)
  *  - Space Rockets & Missions (links to Space Program bonuses)
  *  - Army Doctrine
  * Advanced nodes can unlock new Special Projects on the Special Projects page!
@@ -21,6 +23,16 @@ export function renderPageTechTree(container, app) {
     const state = app.state;
     if (!state.techTree || !Array.isArray(state.techTree.nodes) || state.techTree.nodes.length === 0) {
         state.techTree = { nodes: createDefaultTechTree() };
+    } else if (state.techTree.nodes.some((n) => n.branch === 'nuclear_missile')) {
+        // Non-destructively upgrade legacy 8-branch tree to 10 branches if missing materials/nuclear/missile
+        const defaults = createDefaultTechTree();
+        const existingBranches = new Set(state.techTree.nodes.map((n) => n.branch));
+        for (const br of ['materials', 'nuclear', 'missile']) {
+            if (!existingBranches.has(br)) {
+                state.techTree.nodes.push(...defaults.filter((d) => d.branch === br));
+            }
+        }
+        state.techTree.nodes = state.techTree.nodes.filter((n) => n.branch !== 'nuclear_missile');
     }
     recomputeTechAvailability(state);
 
@@ -36,7 +48,7 @@ export function renderPageTechTree(container, app) {
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
             <div>
-                <h2><i class="fa-solid fa-microchip"></i> 科技树面板（8 大线性分支）</h2>
+                <h2><i class="fa-solid fa-microchip"></i> 科技树面板（10 大线性分支）</h2>
                 <p class="hoi4m-muted">联动页面 3 科研槽与军工巨头、<strong>装备设计</strong>（解锁部件参考）、<strong>太空计划</strong>（运力/科研加成）与<strong>特殊计划</strong>（前沿科技自动解锁先进特殊计划备选）。</p>
             </div>
             <div class="hoi4m-inline-group">
@@ -53,7 +65,7 @@ export function renderPageTechTree(container, app) {
         </div>
 
         <div class="hoi4m-tabs">
-            <button type="button" class="hoi4m-tab ${activeBranch === 'all' ? 'is-active' : ''}" data-tech-br="all">全部分支 (8)</button>
+            <button type="button" class="hoi4m-tab ${activeBranch === 'all' ? 'is-active' : ''}" data-tech-br="all">全部分支 (10)</button>
             ${TECH_BRANCHES.map((b) => {
                 const brNodes = nodes.filter((n) => n.branch === b.key);
                 const brDone = brNodes.filter((n) => n.status === 'completed').length;
@@ -85,7 +97,7 @@ export function renderPageTechTree(container, app) {
                                 ${idx > 0 ? '<div class="hoi4m-tech-arrow">➔</div>' : ''}
                                 <div class="hoi4m-tech-card is-${escapeHtml(n.status)}" style="--br-color:${br.color}">
                                     <div class="hoi4m-flex-between" style="align-items:center;">
-                                        <span class="hoi4m-muted">T${n.tier} · ${n.days}天</span>
+                                        <span class="hoi4m-muted">第${n.tier}代 · ${n.days}天</span>
                                         <span class="hoi4m-badge ${n.status === 'completed' ? 'hoi4m-badge-ok' : n.status === 'active' ? 'hoi4m-badge-accent' : ''}">${stLabel}</span>
                                     </div>
                                     <strong class="hoi4m-tech-title">${escapeHtml(n.title)}</strong>
@@ -218,7 +230,7 @@ export function renderPageTechTree(container, app) {
 
     container.querySelector('#hoi4m-tech-reset-def')?.addEventListener('click', async () => {
         const ok = await showModal({
-            title: '恢复默认 8 分支科技树',
+            title: '恢复默认 10 分支科技树',
             bodyHtml: '<p>将重置科技树节点为内置默认 2020–2040 现代科技树，确定继续吗？</p>',
             buttons: [
                 { label: '取消', value: false, variant: 'secondary' },

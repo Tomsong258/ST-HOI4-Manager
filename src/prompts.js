@@ -683,10 +683,10 @@ export function buildTechTreePrompts({ state }) {
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const indLevel = state.economy?.industrialLevel || '';
 
-    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请为目标国家按剧本时代定制一套 8 大线性科技分支的科技树 JSON（每分支 4~5 个节点，tier 从 1 到 5 递增，后一级 prereqId 指向前一级 id）。
+    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请为目标国家按剧本时代定制一套 **10 大线性科技分支** 的科技树 JSON（每分支 4~5 个节点，代数 tier 从 1 到 5 递增，后一代 prereqId 指向前一代 id）。
 严格返回合法 JSON 对象，不要附加解释文字。
-- branch 只能取：army | navy | air | electronics | industry | nuclear_missile | space | doctrine
-- 工业与建筑分支建议包含常温超导材料、先进医疗等内容。
+- branch 只能取：army | navy | air | electronics | industry | materials | nuclear | missile | space | doctrine
+- 注意：核理论与能源(nuclear)为民用能源分支，导弹与突防工程(missile)为军用导弹分支；材料科学(materials，含常温超导材料)与工业与建筑(industry，含精准医疗)独立分开。
 - 可为海陆空节点填写 unlocksPart（联动装备设计），为前沿节点填写 unlocksSpecial（联动特殊计划）。`;
 
     const userPrompt = `目标国家：${country}
@@ -698,7 +698,7 @@ export function buildTechTreePrompts({ state }) {
   "nodes": [
     {
       "id": "army_1",
-      "branch": "army|navy|air|electronics|industry|nuclear_missile|space|doctrine",
+      "branch": "army|navy|air|electronics|industry|materials|nuclear|missile|space|doctrine",
       "tier": 1,
       "title": "科技名称",
       "days": 80,
