@@ -176,6 +176,57 @@ export function applySocialRiftChange(state, delta) {
     return notifications;
 }
 
+export function applyDecisionEffects(state, dec) {
+    const ef = dec?.effects || {};
+    const changed = [];
+    if (ef.civilianFactoriesDelta) {
+        const d = toNumber(ef.civilianFactoriesDelta, 0);
+        state.economy.civilianFactories = Math.max(0, toNumber(state.economy.civilianFactories, 0) + d);
+        changed.push(`民工 ${d >= 0 ? '+' : ''}${d}`);
+    }
+    if (ef.militaryFactoriesDelta) {
+        const d = toNumber(ef.militaryFactoriesDelta, 0);
+        state.economy.militaryFactories = Math.max(0, toNumber(state.economy.militaryFactories, 0) + d);
+        changed.push(`军工 ${d >= 0 ? '+' : ''}${d}`);
+    }
+    if (ef.stabilityDelta) {
+        const d = toNumber(ef.stabilityDelta, 0);
+        state.overview.stability = clamp(toNumber(state.overview.stability, 50) + d, 0, 100);
+        changed.push(`稳定度 ${d >= 0 ? '+' : ''}${d}%`);
+    }
+    if (ef.warSupportDelta) {
+        const d = toNumber(ef.warSupportDelta, 0);
+        state.overview.warSupport = clamp(toNumber(state.overview.warSupport, 50) + d, 0, 100);
+        changed.push(`战争支持度 ${d >= 0 ? '+' : ''}${d}%`);
+    }
+    if (ef.tensionDelta) {
+        const d = toNumber(ef.tensionDelta, 0);
+        state.diplomacy.worldTension = clamp(toNumber(state.diplomacy.worldTension, 25) + d, 0, 100);
+        changed.push(`全球紧张度 ${d >= 0 ? '+' : ''}${d}%`);
+    }
+    if (ef.breakthroughDelta && state.specialProjects) {
+        const d = toNumber(ef.breakthroughDelta, 0);
+        state.specialProjects.breakthroughPoints = Number((toNumber(state.specialProjects.breakthroughPoints, 0) + d).toFixed(1));
+        changed.push(`突破点 ${d >= 0 ? '+' : ''}${d}`);
+    }
+    if (ef.spiesDelta) {
+        const d = toNumber(ef.spiesDelta, 0);
+        state.espionage.availableSpies = Math.max(0, toNumber(state.espionage.availableSpies, 0) + d);
+        changed.push(`间谍 ${d >= 0 ? '+' : ''}${d}`);
+    }
+    if (ef.addSpirit?.name) {
+        if (!Array.isArray(state.overview.nationalSpirits)) state.overview.nationalSpirits = [];
+        state.overview.nationalSpirits.push({ id: uid('sp'), ...ef.addSpirit });
+        changed.push(`新增精神【${ef.addSpirit.name}】`);
+    }
+    const alerts = ef.socialRiftDelta ? applySocialRiftChange(state, ef.socialRiftDelta) : [];
+    if (ef.socialRiftDelta) {
+        const d = toNumber(ef.socialRiftDelta, 0);
+        changed.push(`撕裂度 ${d >= 0 ? '+' : ''}${d}%`);
+    }
+    return { changed, alerts };
+}
+
 export function advanceDays(state, rawDays) {
     const days = Math.max(0, Math.round(toNumber(rawDays, 0)));
     const summary = {
@@ -376,12 +427,27 @@ export function advanceDays(state, rawDays) {
         }
     }
 
-    // 5.6 Decision cooldowns
+    // 5.6 Active decisions progress (apply linked effects & remove only when progress bar finishes!) & cooldowns
+    const remainingDecisions = [];
     for (const dec of (state.decisions || [])) {
-        if (toNumber(dec.remainingCooldown, 0) > 0) {
+        if (dec.status === 'active') {
+            const total = Math.max(1, toNumber(dec.durationDays, 30));
+            dec.progressDays = toNumber(dec.progressDays, 0) + days;
+            if (dec.progressDays >= total) {
+                const { changed, alerts } = applyDecisionEffects(state, dec);
+                const detail = changed.length ? `（${changed.join('，')}）` : (dec.effectText ? `（${dec.effectText}）` : '');
+                summary.events.push(`决议完成：【${dec.title}】${detail}`);
+                summary.alerts.push(...alerts);
+                addHistoryLog(state, `国家决议【${dec.title}】执行完成${detail}${dec.effects?.addLog ? '：' + dec.effects.addLog : ''}`, 'decision');
+                // Do not push back -> decision disappears after progress bar completes
+                continue;
+            }
+        } else if (toNumber(dec.remainingCooldown, 0) > 0) {
             dec.remainingCooldown = Math.max(0, Math.round(toNumber(dec.remainingCooldown, 0) - days));
         }
+        remainingDecisions.push(dec);
     }
+    state.decisions = remainingDecisions;
 
     // 6. Military production lines & MIO XP
     for (const line of (state.industry?.militaryLines || [])) {

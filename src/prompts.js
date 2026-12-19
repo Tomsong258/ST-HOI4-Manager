@@ -64,7 +64,7 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "warSupport": 45,
     "politicalPower": 50,
     "nationalSpirits": [
-      { "name": "国家精神名", "effect": "具体数值/剧情影响", "type": "pos|neg|mixed" }
+      { "name": "国家精神名（请务必生成 3~5 个贴合该国国情的核心国家精神，涵盖优势与结构性短板）", "effect": "具体数值/剧情影响", "type": "pos|neg|mixed" }
     ]
   },
   "economy": {
@@ -478,7 +478,7 @@ export function buildSpecialProjectsPrompts({ state }) {
     const defcon = state.settings?.defconLevel || 5;
 
     const systemPrompt = `你是《钢铁雄心4：诸神黄昏（Götterdämmerung）》风格的秘密科研与奇迹武器总规划师。
-请根据目标国家的剧本时代、工业水平与地缘需求，设计 2~3 位首席科学家与 4~6 项跨代际/改变战局的“特殊计划（Special Projects）”JSON。
+请根据目标国家的剧本时代、工业水平与地缘需求，设计 2~4 位首席科学家与 **8 项** 跨代际/改变战局的备用“特殊计划（Special Projects）”供玩家挑选（尽量均衡覆盖 nuclear / aero / land_sea / cyber_ai 四大实验设施领域）。
 严格返回合法 JSON 对象，不要附加解释文字。
 - facilityType 只能取：nuclear | aero | land_sea | cyber_ai
 - riskLevel 只能取：低 | 中 | 高 | 极高
@@ -541,6 +541,7 @@ export function buildDecisionsPrompts({ state }) {
       "title": "决议标题",
       "desc": "决议背景与执行内容",
       "ppCost": 50,
+      "durationDays": 30,
       "cooldownDays": 90,
       "effectText": "执行效果简述",
       "effects": {
