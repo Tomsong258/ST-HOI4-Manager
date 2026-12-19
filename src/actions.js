@@ -297,8 +297,52 @@ export async function initializeCountryFromAI(app) {
         }));
     }
 
-    // Current Focus seed (linked to Page 4)
-    if (parsed.currentFocus && parsed.currentFocus.title) {
+    // Focus Tree (prefer full parsed.focusTree.nodes; gracefully fall back to single currentFocus seed)
+    const rawTreeNodes = Array.isArray(parsed.focusTree?.nodes) ? parsed.focusTree.nodes : [];
+    if (rawTreeNodes.length > 0) {
+        const mappedTree = rawTreeNodes.map((n, idx) => ({
+            id: String(n.id || `f_${idx + 1}`),
+            tree: 'main',
+            branch: n.branch || 'economy',
+            title: n.title || `国策 ${idx + 1}`,
+            desc: n.desc || '',
+            effect: n.effect || '',
+            days: Math.max(7, Math.round(toNumber(n.days, 70))),
+            progressDays: Math.max(0, toNumber(n.progressDays, 0)),
+            status: n.status === 'completed' ? 'completed' : 'locked',
+            prereqIds: Array.isArray(n.prereqIds) ? n.prereqIds.map(String) : [],
+            exclusiveIds: Array.isArray(n.exclusiveIds) ? n.exclusiveIds.map(String) : [],
+            isCritical: Boolean(n.isCritical),
+            criticalEvent: n.isCritical && n.criticalEvent
+                ? {
+                    title: n.criticalEvent.title || `${n.title}：反对派反扑`,
+                    desc: n.criticalEvent.desc || '需要花费政治点数平息反对势力。',
+                    ppCost: Math.max(0, Math.round(toNumber(n.criticalEvent.ppCost, 75))),
+                    riftIncrease: Math.max(0, Math.round(toNumber(n.criticalEvent.riftIncrease, 25))),
+                    resolved: false,
+                }
+                : null,
+            x: toNumber(n.x, 120 + (idx % 5) * 230),
+            y: toNumber(n.y, 70 + Math.floor(idx / 5) * 140),
+        }));
+        const validIds = new Set(mappedTree.map((n) => n.id));
+        for (const node of mappedTree) {
+            node.prereqIds = node.prereqIds.filter((id) => id !== node.id && validIds.has(id));
+            node.exclusiveIds = node.exclusiveIds.filter((id) => id !== node.id && validIds.has(id));
+        }
+        state.focusTree.nodes = mappedTree;
+        state.focusTree.activeTree = 'main';
+        const reqActive = parsed.focusTree?.activeFocusId ? String(parsed.focusTree.activeFocusId) : null;
+        if (reqActive && validIds.has(reqActive)) {
+            state.focusTree.activeFocusId = reqActive;
+        } else if (parsed.currentFocus?.title) {
+            const match = mappedTree.find((n) => n.title === parsed.currentFocus.title);
+            state.focusTree.activeFocusId = match ? match.id : (mappedTree.find((n) => n.prereqIds.length === 0)?.id || null);
+        } else {
+            state.focusTree.activeFocusId = mappedTree.find((n) => n.prereqIds.length === 0)?.id || null;
+        }
+        recomputeFocusAvailability(state);
+    } else if (parsed.currentFocus && parsed.currentFocus.title) {
         const cf = parsed.currentFocus;
         const focusId = uid('foc');
         const seedNode = {

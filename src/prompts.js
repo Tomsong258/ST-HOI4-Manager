@@ -50,7 +50,13 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 - laws.trade（贸易法案）：free | export | limited | closed
 
 【情报机构等级参考（1–5 级）】
-- 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。`;
+- 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
+
+【开局国策树生成规则（focusTree）】
+- 请一并生成 12~16 个开局主国策树节点（nodes），覆盖民生发展线(economy)、军事发展线(military)、科技发展线(tech)、政治变革线(politics)以及至少 2~3 条互斥的最终路线(final)。
+- 至少 2 个通往最终路线的关键国策(isCritical: true)请填写 criticalEvent（需要 PP 处理，否则增加社会撕裂度）。
+- 所有 prereqIds 与 exclusiveIds 必须引用本次返回的节点 id；坐标 (x, y) 按列错开避免重叠（x: 80~1350, y: 60~560，横向间距 >= 210，纵向间距 >= 120）。
+- 若要指定开局正在推进的国策，可将其 id 填入 focusTree.activeFocusId（同时保留 currentFocus 字段亦可）。`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -169,6 +175,31 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "effect": "完成后效果",
     "days": 70,
     "progressDays": 10
+  },
+  "focusTree": {
+    "activeFocusId": "eco_1",
+    "nodes": [
+      {
+        "id": "eco_1",
+        "branch": "economy|military|tech|politics|final",
+        "title": "国策名",
+        "desc": "背景描述",
+        "effect": "完成效果",
+        "days": 70,
+        "progressDays": 10,
+        "prereqIds": [],
+        "exclusiveIds": [],
+        "isCritical": false,
+        "criticalEvent": {
+          "title": "反对派反扑事件名（仅 isCritical=true 时需要，否则填 null）",
+          "desc": "事件说明",
+          "ppCost": 75,
+          "riftIncrease": 25
+        },
+        "x": 160,
+        "y": 70
+      }
+    ]
   },
   "unlocks": {
     "mio": { "unlocked": true, "reason": "" },
