@@ -1,0 +1,12 @@
+{
+  "display_name": "HOI4 国家管理系统 (HOI4 Manager)",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Tomsong258",
+  "version": "0.1.0",
+  "homePage": "https://github.com/Tomsong258/ST-HOI4-Manager",
+  "auto_update": false
+}
