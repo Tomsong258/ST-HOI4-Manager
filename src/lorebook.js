@@ -13,7 +13,7 @@ import {
     SPACE_MILESTONE_DEFS,
     TRADE_LAWS,
 } from './constants.js';
-import { estimateEspionageSuccessPct, getAgencyTier, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier } from './engine.js';
+import { estimateEspionageSuccessPct, getAgencyTier, getEffectiveTotalResearchSlots, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier, getSpecialFacilityBonuses, getTotalResearchSpeedBonus } from './engine.js';
 import { getSTContext } from './state.js';
 
 function sanitizeName(name) {
@@ -151,7 +151,7 @@ function buildLorebookSections(state) {
             keys: ['科研', '科技', '研发', '间谍', '情报', '渗透', '特工', '内阁', '部长', '总理', '会议', '军工巨头', 'CIO', 'CIA', '摩萨德', '国安'],
             constant: allConstant,
             order: 94,
-            content: `# 科研、情报、特殊计划与内阁巨头\n## 科研项目（科研槽 ${state.research?.totalSlots || 0}｜总科研加成 +${(state.research?.speedBonusPct || 0) + (state.space?.researchBonusPct || 0)}%）\n${activeTech}${treeActive ? `\n${treeActive}` : ''}\n- 科技树已解锁：${treeDone}\n- 已掌握代表科技：${doneTech}\n\n## 特殊计划 (Special Projects｜突破点 ${state.specialProjects?.breakthroughPoints ?? 0})\n${spFacMd}\n${spProjMd}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${agencyTier.level}「${agencyTier.title}」｜基础成功率 ${agencyTier.baseSuccessPct}%｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 已解锁任务：${unlockedOps}（低等级机构对抗高等级大国成功率会大幅压制）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
+            content: `# 科研、情报、特殊计划与内阁巨头\n## 科研项目（科研槽 ${getEffectiveTotalResearchSlots(state)}［基础 ${state.research?.totalSlots || 0} + 实验设施 ${getSpecialFacilityBonuses(state).extraResearchSlots}］｜总科研加成 +${getTotalResearchSpeedBonus(state)}%）\n${activeTech}${treeActive ? `\n${treeActive}` : ''}\n- 科技树已解锁：${treeDone}\n- 已掌握代表科技：${doneTech}\n\n## 特殊计划 (Special Projects｜突破点 ${state.specialProjects?.breakthroughPoints ?? 0})\n${spFacMd}\n${spProjMd}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${agencyTier.level}「${agencyTier.title}」｜基础成功率 ${agencyTier.baseSuccessPct}%｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 已解锁任务：${unlockedOps}（低等级机构对抗高等级大国成功率会大幅压制）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.focus,

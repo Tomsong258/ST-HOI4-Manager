@@ -100,10 +100,26 @@ export function recomputeFocusAvailability(state) {
     }
 }
 
+export function getSpecialFacilityBonuses(state) {
+    const activeCount = (state.specialProjects?.facilities || []).filter((f) => f.status === 'active').length;
+    return {
+        activeCount,
+        researchSpeedBonusPct: activeCount * 10,
+        extraResearchSlots: Math.floor(activeCount / 2),
+    };
+}
+
+export function getEffectiveTotalResearchSlots(state) {
+    const base = Math.max(1, toNumber(state.research?.totalSlots, 4));
+    const fac = getSpecialFacilityBonuses(state);
+    return base + fac.extraResearchSlots;
+}
+
 export function getTotalResearchSpeedBonus(state) {
     const base = toNumber(state.research?.speedBonusPct, 0);
     const space = toNumber(state.space?.researchBonusPct, 0);
-    return base + space;
+    const fac = getSpecialFacilityBonuses(state).researchSpeedBonusPct;
+    return base + space + fac;
 }
 
 export function getMioModifier(mio) {

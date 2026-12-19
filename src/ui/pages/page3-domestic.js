@@ -21,6 +21,7 @@ import {
     getAgencyTier,
     getCurrentFocusNode,
     getFactoryUsage,
+    getSpecialFacilityBonuses,
     getTotalResearchSpeedBonus,
     syncDefconWithTension,
 } from '../../engine.js';
@@ -227,7 +228,7 @@ export function renderPage3Domestic(container, app) {
         <!-- 4. 科研项目 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-flask"></i> 4. 科研项目（总速度加成 +${resBonus}%）</h3>
+                <h3><i class="fa-solid fa-flask"></i> 4. 科研项目（总速度加成 +${resBonus}%${getSpecialFacilityBonuses(state).extraResearchSlots > 0 ? ` · 实验设施 +${getSpecialFacilityBonuses(state).extraResearchSlots} 槽` : ''}）</h3>
                 <div class="hoi4m-inline-group">
                     <label class="hoi4m-inline-label">科研槽总数 <input type="number" min="1" max="12" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(state.research.totalSlots)}" /></label>
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-research">+ 新增研究</button>

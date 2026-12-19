@@ -58,7 +58,7 @@ export const DEFAULT_TECH_NODES = [
     { id: 'ind_2', branch: 'industry', tier: 2, title: '特高压输电与全国算力网', days: 80, status: 'available', prereqId: 'ind_1', effect: '跨区域能源损耗骤降，工业稳定性提升' },
     { id: 'ind_3', branch: 'industry', tier: 3, title: '模块化建筑与深海/极地工程', days: 95, status: 'locked', prereqId: 'ind_2', effect: '民用工程与超级工程工期 -15%' },
     { id: 'ind_4', branch: 'industry', tier: 4, title: '基因编辑、mRNA 与精准医疗', days: 115, status: 'locked', prereqId: 'ind_3', effect: '稳定度 +5%，大幅降低瘟疫与战伤死亡率' },
-    { id: 'ind_5', branch: 'industry', tier: 5, title: '分子制造与全自动生态巨城', days: 145, status: 'locked', prereqId: 'ind_4', effect: '工业与民生承载力产生跨时代跃升', researchBonusPct: 6 },
+    { id: 'ind_5', branch: 'industry', tier: 5, title: '分子制造与生态巨城', days: 145, status: 'locked', prereqId: 'ind_4', effect: '工业与民生承载力产生跨时代跃升', researchBonusPct: 6 },
 
     // 6. 材料科学（独立分支）
     { id: 'mat_1', branch: 'materials', tier: 1, title: '高强碳纤维与复合材料', days: 60, status: 'completed', prereqId: null, effect: '航空与航天结构减重 +10%' },

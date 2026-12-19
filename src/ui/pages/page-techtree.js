@@ -13,9 +13,9 @@
  */
 
 import { generateTechTreeFromAI } from '../../actions.js';
-import { advanceDays, completeTechNode, getTotalResearchSpeedBonus, recomputeTechAvailability } from '../../engine.js';
+import { advanceDays, completeTechNode, getEffectiveTotalResearchSlots, getSpecialFacilityBonuses, getTotalResearchSpeedBonus, recomputeTechAvailability } from '../../engine.js';
 import { TECH_BRANCHES, createDefaultTechTree } from '../../tech-tree-data.js';
-import { escapeHtml, showModal, showToast, toNumber } from '../../utils/dom.js';
+import { escapeHtml, showModal, showToast, toNumber, uid } from '../../utils/dom.js';
 
 let activeBranch = 'all';
 
@@ -37,7 +37,8 @@ export function renderPageTechTree(container, app) {
     recomputeTechAvailability(state);
 
     const nodes = state.techTree.nodes;
-    const totalSlots = Math.max(1, toNumber(state.research?.totalSlots, 4));
+    const facBonus = getSpecialFacilityBonuses(state);
+    const totalSlots = getEffectiveTotalResearchSlots(state);
     const usedSlots = (state.research?.active || []).length + nodes.filter((n) => n.status === 'active').length;
     const speedBonus = getTotalResearchSpeedBonus(state);
     const doneCount = nodes.filter((n) => n.status === 'completed').length;
@@ -52,7 +53,7 @@ export function renderPageTechTree(container, app) {
                 <p class="hoi4m-muted">联动页面 3 科研槽与军工巨头、<strong>装备设计</strong>（解锁部件参考）、<strong>太空计划</strong>（运力/科研加成）与<strong>特殊计划</strong>（前沿科技自动解锁先进特殊计划备选）。</p>
             </div>
             <div class="hoi4m-inline-group">
-                <span class="hoi4m-badge ${usedSlots > totalSlots ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 ${usedSlots}/${totalSlots}</span>
+                <span class="hoi4m-badge ${usedSlots > totalSlots ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 ${usedSlots}/${totalSlots}${facBonus.extraResearchSlots ? `（含设施+${facBonus.extraResearchSlots}）` : ''}</span>
                 <span class="hoi4m-badge hoi4m-badge-ok">总速度 +${speedBonus}%</span>
                 <span class="hoi4m-badge">已解锁 ${doneCount}/${nodes.length}</span>
                 <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-adv="15">+15 天</button>
@@ -87,7 +88,10 @@ export function renderPageTechTree(container, app) {
                 <section class="hoi4m-card">
                     <div class="hoi4m-card-head" style="margin-bottom:8px;">
                         <h3><i class="fa-solid ${br.icon}" style="color:${br.color};"></i> ${br.label}</h3>
-                        ${br.designerCat ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-go-designer="${br.designerCat}">前往装备设计查看参考</button>` : ''}
+                        <div class="hoi4m-inline-group">
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-add="${br.key}">+ 新增科技</button>
+                            ${br.designerCat ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-go-designer="${br.designerCat}">前往装备设计查看参考</button>` : ''}
+                        </div>
                     </div>
                     <div class="hoi4m-tech-row">
                         ${brNodes.map((n, idx) => {
@@ -117,6 +121,7 @@ export function renderPageTechTree(container, app) {
                                         ` : ''}
                                         ${n.status !== 'completed' ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-done="${escapeHtml(n.id)}" title="直接标记已解锁">✓解锁</button>` : ''}
                                         ${n.status === 'completed' ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-undo="${escapeHtml(n.id)}">撤回</button>` : ''}
+                                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-edit="${escapeHtml(n.id)}" title="手动编辑此科技">✎</button>
                                     </div>
                                 </div>
                             `;
@@ -208,6 +213,98 @@ export function renderPageTechTree(container, app) {
             recomputeTechAvailability(state);
             app.saveState({ immediate: true });
             renderPageTechTree(container, app);
+        });
+    });
+
+    container.querySelectorAll('[data-tech-add]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const brKey = btn.dataset.techAdd;
+            const brNodes = nodes.filter((x) => x.branch === brKey).sort((a, b) => toNumber(a.tier, 1) - toNumber(b.tier, 1));
+            const last = brNodes[brNodes.length - 1];
+            const newNode = {
+                id: uid(brKey),
+                branch: brKey,
+                tier: last ? toNumber(last.tier, 1) + 1 : 1,
+                title: '新自定义科技',
+                days: 90,
+                progressDays: 0,
+                status: 'locked',
+                prereqId: last ? last.id : null,
+                effect: '',
+                unlocksPart: '',
+                designerCat: brKey === 'navy' ? 'navy' : brKey === 'air' ? 'aircraft' : brKey === 'army' ? 'tank' : '',
+                researchBonusPct: 0,
+                spaceBonusPct: 0,
+                unlocksSpecial: null,
+                mioId: '',
+            };
+            nodes.push(newNode);
+            recomputeTechAvailability(state);
+            app.saveState({ immediate: true });
+            renderPageTechTree(container, app);
+            showToast('已在分支末尾新增科技，点击 ✎ 可编辑内容', 'success');
+        });
+    });
+
+    container.querySelectorAll('[data-tech-edit]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const n = nodes.find((x) => x.id === btn.dataset.techEdit);
+            if (!n) return;
+            const action = await showModal({
+                title: `编辑科技：${n.title}`,
+                width: '600px',
+                bodyHtml: `
+                    <div class="hoi4m-grid-2">
+                        <div class="hoi4m-field hoi4m-span-2"><label>科技名称</label><input id="te-title" class="hoi4m-input" value="${escapeHtml(n.title)}" /></div>
+                        <div class="hoi4m-field"><label>代数（第几代）</label><input id="te-tier" type="number" min="1" class="hoi4m-input" value="${escapeHtml(n.tier)}" /></div>
+                        <div class="hoi4m-field"><label>研发所需天数</label><input id="te-days" type="number" min="1" class="hoi4m-input" value="${escapeHtml(n.days)}" /></div>
+                        <div class="hoi4m-field"><label>已推进天数</label><input id="te-prog" type="number" min="0" class="hoi4m-input" value="${escapeHtml(Math.round(n.progressDays || 0))}" /></div>
+                        <div class="hoi4m-field"><label>前置节点 ID（留空=无前置）</label><input id="te-pre" class="hoi4m-input" value="${escapeHtml(n.prereqId || '')}" /></div>
+                        <div class="hoi4m-field hoi4m-span-2"><label>效果描述</label><textarea id="te-effect" class="hoi4m-textarea" rows="2">${escapeHtml(n.effect || '')}</textarea></div>
+                        <div class="hoi4m-field hoi4m-span-2"><label>解锁装备部件（联动装备设计参考）</label><input id="te-part" class="hoi4m-input" value="${escapeHtml(n.unlocksPart || '')}" /></div>
+                        <div class="hoi4m-field"><label>科研速度加成 %</label><input id="te-res" type="number" class="hoi4m-input" value="${escapeHtml(n.researchBonusPct ?? 0)}" /></div>
+                        <div class="hoi4m-field"><label>太空科研加成 %</label><input id="te-spc" type="number" class="hoi4m-input" value="${escapeHtml(n.spaceBonusPct ?? 0)}" /></div>
+                        <div class="hoi4m-field hoi4m-span-2"><label>解锁特殊计划名（可选，留空=不解锁）</label><input id="te-spname" class="hoi4m-input" value="${escapeHtml(n.unlocksSpecial?.name || '')}" /></div>
+                    </div>
+                `,
+                buttons: [
+                    { label: '删除此节点', value: 'delete', variant: 'danger' },
+                    { label: '取消', value: null, variant: 'secondary' },
+                    { label: '保存修改', value: 'save', variant: 'primary' },
+                ],
+            });
+            if (action === 'delete') {
+                const idx = nodes.indexOf(n);
+                if (idx >= 0) nodes.splice(idx, 1);
+                recomputeTechAvailability(state);
+                app.saveState({ immediate: true });
+                renderPageTechTree(container, app);
+                showToast('已删除科技节点', 'info');
+                return;
+            }
+            if (action !== 'save') return;
+            n.title = document.querySelector('#te-title')?.value?.trim() || n.title;
+            n.tier = Math.max(1, Math.round(toNumber(document.querySelector('#te-tier')?.value, n.tier)));
+            n.days = Math.max(1, Math.round(toNumber(document.querySelector('#te-days')?.value, n.days)));
+            n.progressDays = Math.max(0, toNumber(document.querySelector('#te-prog')?.value, 0));
+            n.prereqId = document.querySelector('#te-pre')?.value?.trim() || null;
+            n.effect = document.querySelector('#te-effect')?.value || '';
+            n.unlocksPart = document.querySelector('#te-part')?.value?.trim() || '';
+            n.researchBonusPct = toNumber(document.querySelector('#te-res')?.value, 0);
+            n.spaceBonusPct = toNumber(document.querySelector('#te-spc')?.value, 0);
+            const spName = document.querySelector('#te-spname')?.value?.trim() || '';
+            if (spName) {
+                n.unlocksSpecial = {
+                    ...(n.unlocksSpecial || { facilityType: 'nuclear', riskLevel: '高', effect: '' }),
+                    name: spName,
+                };
+            } else {
+                n.unlocksSpecial = null;
+            }
+            recomputeTechAvailability(state);
+            app.saveState({ immediate: true });
+            renderPageTechTree(container, app);
+            showToast(`已保存科技：${n.title}`, 'success');
         });
     });
 

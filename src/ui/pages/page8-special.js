@@ -7,7 +7,7 @@
 
 import { generateSpecialProjectsFromAI } from '../../actions.js';
 import { SPECIAL_FACILITY_TYPES, SPECIAL_PROJECT_PHASES } from '../../constants.js';
-import { getFactoryUsage } from '../../engine.js';
+import { getFactoryUsage, getSpecialFacilityBonuses } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
 import { escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
@@ -21,6 +21,7 @@ export function renderPage8Special(container, app) {
     if (!Array.isArray(sp.scientists)) sp.scientists = [];
     if (!Array.isArray(sp.projects)) sp.projects = [];
     const usage = getFactoryUsage(state);
+    const facBonus = getSpecialFacilityBonuses(state);
 
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
@@ -40,7 +41,7 @@ export function renderPage8Special(container, app) {
         <!-- 四大实验设施 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-flask-vial"></i> 实验设施（已占用民工 ${usage.specialCiv || 0} 座）</h3>
+                <h3><i class="fa-solid fa-flask-vial"></i> 实验设施（已占用民工 ${usage.specialCiv || 0} 座 · 已建成 ${facBonus.activeCount} 座 → <span class="hoi4m-text-ok">科研速度 +${facBonus.researchSpeedBonusPct}%</span>${facBonus.extraResearchSlots > 0 ? ` / <span class="hoi4m-text-ok">科研槽 +${facBonus.extraResearchSlots}</span>` : '（每建成 2 座 +1 科研槽）'}）</h3>
                 <div class="hoi4m-inline-group">
                     ${SPECIAL_FACILITY_TYPES.map((ft) => `
                         <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-build-fac="${ft.key}">
