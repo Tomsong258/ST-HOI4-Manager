@@ -77,14 +77,16 @@ export function renderPage3Domestic(container, app) {
                 <div class="hoi4m-field"><label>可用军用工厂数</label><input type="number" min="0" class="hoi4m-input" data-bind="economy.militaryFactories" data-num="1" value="${escapeHtml(ec.militaryFactories)}" /></div>
                 <div class="hoi4m-field"><label>GDP 增速</label><input class="hoi4m-input" data-bind="economy.growthRate" value="${escapeHtml(ec.growthRate)}" placeholder="如 +4.8%" /></div>
                 <div class="hoi4m-field">
-                    <label>工业水平</label>
-                    <input class="hoi4m-input" list="hoi4m-ind-list" data-bind="economy.industrialLevel" value="${escapeHtml(ec.industrialLevel)}" />
-                    <datalist id="hoi4m-ind-list">${INDUSTRIAL_LEVELS.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
+                    <label>工业水平（5 档）</label>
+                    <select class="hoi4m-select" data-bind="economy.industrialLevel">
+                        ${renderSelectOptions(INDUSTRIAL_LEVELS, ec.industrialLevel)}
+                    </select>
                 </div>
                 <div class="hoi4m-field">
-                    <label>经济状态</label>
-                    <input class="hoi4m-input" list="hoi4m-eco-list" data-bind="economy.economyState" value="${escapeHtml(ec.economyState)}" />
-                    <datalist id="hoi4m-eco-list">${ECONOMY_STATES.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
+                    <label>经济状态（5 档）</label>
+                    <select class="hoi4m-select" data-bind="economy.economyState">
+                        ${renderSelectOptions(ECONOMY_STATES, ec.economyState)}
+                    </select>
                 </div>
                 <div class="hoi4m-field hoi4m-span-2"><label>债务 / 补充说明</label><input class="hoi4m-input" data-bind="economy.debtRatio" value="${escapeHtml(ec.debtRatio)}" /></div>
             </div>
@@ -105,14 +107,15 @@ export function renderPage3Domestic(container, app) {
                             <select class="hoi4m-select hoi4m-w-sm" data-arr="branches" data-idx="${i}" data-k="training">
                                 ${TRAINING_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}" ${b.training === lv ? 'selected' : ''}>${escapeHtml(lv)}</option>`).join('')}
                             </select>
-                            <input class="hoi4m-input hoi4m-flex-1" list="hoi4m-eq-levels" data-arr="branches" data-idx="${i}" data-k="equipmentLevel" value="${escapeHtml(b.equipmentLevel)}" placeholder="装备水平" />
+                            <select class="hoi4m-select hoi4m-flex-1" data-arr="branches" data-idx="${i}" data-k="equipmentLevel" title="装备时代水平">
+                                ${renderSelectOptions([...EQUIPMENT_LEVELS, '无'], b.equipmentLevel)}
+                            </select>
                             <button type="button" class="hoi4m-icon-btn" data-del="branches" data-idx="${i}">✕</button>
                         </div>
                         <textarea class="hoi4m-textarea" rows="2" data-arr="branches" data-idx="${i}" data-k="composition" placeholder="武器配置、舰队/战区组成说明">${escapeHtml(b.composition)}</textarea>
                     </div>
                 `).join('')}
             </div>
-            <datalist id="hoi4m-eq-levels">${EQUIPMENT_LEVELS.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>
 
             <div class="hoi4m-sub-section">
                 <div class="hoi4m-card-head">
@@ -396,7 +399,7 @@ export function renderPage3Domestic(container, app) {
 
     const addHandlers = [
         ['#hoi4m-add-spirit', () => state.overview.nationalSpirits.push({ id: uid('sp'), name: '新国家精神', effect: '', type: 'mixed' })],
-        ['#hoi4m-add-branch', () => state.military.branches.push({ id: uid('br'), type: 'custom', name: '新军种/战区', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' })],
+        ['#hoi4m-add-branch', () => state.military.branches.push({ id: uid('br'), type: 'custom', name: '新军种/战区', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' })],
         ['#hoi4m-add-adv', () => state.military.advancedWeapons.push({ id: uid('aw'), name: '新高级军备', desc: '' })],
         ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
         ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', type: '偷取科技', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
@@ -488,6 +491,15 @@ export function renderPage3Domestic(container, app) {
             renderPage3Domestic(container, app);
         });
     });
+}
+
+function renderSelectOptions(options, currentValue) {
+    const cur = currentValue ?? '';
+    const hasCurrent = cur === '' || options.includes(cur);
+    const list = hasCurrent ? options : [cur, ...options];
+    return list
+        .map((v) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(v)}</option>`)
+        .join('');
 }
 
 function renderDipGroup(label, key, list) {

@@ -16,8 +16,30 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
   - 日本及主要欧盟强国约中国的 1/5 ~ 1/10；
   - 欠发达或农业/古代国家请大幅下调，保持逻辑合理。
 
+【工业水平（严格从以下 5 档中选一）】
+- 1档 · 前工业/农业社会
+- 2档 · 工业化初期
+- 3档 · 工业化国家
+- 4档 · 工业强国
+- 5档 · 工业超级大国
+
+【经济状态（严格从以下 5 档中选一）】
+- 1档 · 经济崩溃
+- 2档 · 严重衰退
+- 3档 · 停滞下行
+- 4档 · 稳健增长
+- 5档 · 经济腾飞
+
 【军事素质参考】乌合之众 / 基础训练 / 训练有素 / 精锐之师 / 百战老兵
-【装备水平参考】武备废弛（欠发达/冷兵器）/ 落后装备（老旧库存）/ 世界平均水平（如越/巴/印/朝）/ 世界先进水平（如欧/日/俄）/ 世界领先（超级大国如中美）
+【装备水平（按所在国家的时代划分，严格从以下档位选一）】
+- 古代 / 冷兵器时代
+- 前现代 / 火器时代
+- 一战 / 工业化时代
+- 二战 / 机械化时代
+- 冷战时代部队（如越/巴/朝）
+- 信息化时代部队（如日/韩/俄/欧）
+- 无人化时代部队（如中/美）
+- 太空 / 科幻时代部队
 
 【能力解锁判断】
 - 对欠发达国家或古代剧本，请将 unlocks.space.unlocked / unlocks.nukes.unlocked / unlocks.mio.unlocked 设为 false 并写明 reason。`;
@@ -50,15 +72,15 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "gdpNote": "补充说明",
     "civilianFactories": 900,
     "militaryFactories": 100,
-    "industrialLevel": "如 工业超级大国",
-    "economyState": "如 稳健增长",
+    "industrialLevel": "如 5档 · 工业超级大国",
+    "economyState": "如 4档 · 稳健增长",
     "growthRate": "如 +4.8%",
     "debtRatio": "如 政府债务占 GDP 85%",
     "notes": "经济与贸易结构简介"
   },
   "military": {
     "branches": [
-      { "type": "army", "name": "陆军集团军群/战区", "composition": "部队与武器配置", "personnel": "兵力规模", "training": "训练有素", "equipmentLevel": "世界领先（超级大国如中美）", "notes": "" },
+      { "type": "army", "name": "陆军集团军群/战区", "composition": "部队与武器配置", "personnel": "兵力规模", "training": "训练有素", "equipmentLevel": "无人化时代部队（如中/美）", "notes": "" },
       { "type": "navy", "name": "海军舰队", "composition": "...", "personnel": "...", "training": "...", "equipmentLevel": "...", "notes": "" },
       { "type": "air", "name": "空军编队", "composition": "...", "personnel": "...", "training": "...", "equipmentLevel": "...", "notes": "" },
       { "type": "space", "name": "太空军", "composition": "无则填无", "personnel": "无", "training": "基础训练", "equipmentLevel": "无", "notes": "" }

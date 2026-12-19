@@ -66,17 +66,17 @@ export function createDefaultState() {
             gdpNote: '',
             civilianFactories: 0,
             militaryFactories: 0,
-            industrialLevel: '工业化国家',
-            economyState: '稳健增长',
+            industrialLevel: '3档 · 工业化国家',
+            economyState: '4档 · 稳健增长',
             growthRate: '',
             debtRatio: '',
             notes: '',
         },
         military: {
             branches: [
-                { id: uid('br'), type: 'army', name: '陆军集团军群', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
-                { id: uid('br'), type: 'navy', name: '海军舰队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
-                { id: uid('br'), type: 'air', name: '空军编队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '世界平均水平（如越/巴/印/朝）', notes: '' },
+                { id: uid('br'), type: 'army', name: '陆军集团军群', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' },
+                { id: uid('br'), type: 'navy', name: '海军舰队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' },
+                { id: uid('br'), type: 'air', name: '空军编队', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' },
                 { id: uid('br'), type: 'space', name: '太空军', composition: '无', personnel: '无', training: '基础训练', equipmentLevel: '无', notes: '' },
             ],
             advancedWeapons: [], // [{ id, name, desc }]

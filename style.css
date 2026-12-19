@@ -489,6 +489,21 @@
 .hoi4m-snap-item small { display: block; }
 .hoi4m-details { margin-top: 10px; font-size: 12.5px; }
 .hoi4m-details summary { cursor: pointer; color: var(--hoi4m-accent); font-weight: 600; }
+.hoi4m-pre {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #0d1117;
+    border: 1px solid var(--hoi4m-border);
+    color: #d6e2f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 300px;
+    overflow-y: auto;
+}
 
 /* MIO Talent Nodes */
 .hoi4m-talent-list { display: flex; flex-direction: column; gap: 5px; }

@@ -2,12 +2,15 @@
  * Page 2: Settings, DEFCON Mode, AI Country Initialization, Lorebook Sync & Snapshots
  */
 
-import { initializeCountryFromAI, runTurnUpdateFromAI } from '../../actions.js';
+import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } from '../../actions.js';
 import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays } from '../../engine.js';
-import { syncStateToLorebook } from '../../lorebook.js';
+import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
+import { buildFocusTreePrompts, buildInitCountryPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
 import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
+
+let activePromptTab = 'init';
 
 export function renderPage2Settings(container, app) {
     const state = app.state;
@@ -102,6 +105,27 @@ export function renderPage2Settings(container, app) {
             </div>
         </div>
 
+        <div class="hoi4m-card">
+            <details class="hoi4m-details" id="hoi4m-prompt-details" open>
+                <summary><i class="fa-solid fa-code"></i> 查看发给 AI 的提示词（实时预览）</summary>
+                <div class="hoi4m-tabs" style="margin:10px 0 8px;">
+                    <button type="button" class="hoi4m-tab ${activePromptTab === 'init' ? 'is-active' : ''}" data-prompt-tab="init">开局填表</button>
+                    <button type="button" class="hoi4m-tab ${activePromptTab === 'turn' ? 'is-active' : ''}" data-prompt-tab="turn">回合结算</button>
+                    <button type="button" class="hoi4m-tab ${activePromptTab === 'focus' ? 'is-active' : ''}" data-prompt-tab="focus">主国策树</button>
+                    <button type="button" class="hoi4m-tab ${activePromptTab === 'hiddenFocus' ? 'is-active' : ''}" data-prompt-tab="hiddenFocus">隐藏国策树</button>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-copy-prompt" style="margin-left:auto;">
+                        <i class="fa-regular fa-copy"></i> 复制当前提示词
+                    </button>
+                </div>
+                <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
+                    <div class="hoi4m-muted" style="margin-bottom:4px;"><strong>System Prompt：</strong></div>
+                    <pre class="hoi4m-pre" id="hoi4m-prompt-sys"></pre>
+                    <div class="hoi4m-muted" style="margin:8px 0 4px;"><strong>User Prompt：</strong></div>
+                    <pre class="hoi4m-pre" id="hoi4m-prompt-user"></pre>
+                </div>
+            </details>
+        </div>
+
         <div class="hoi4m-grid-2">
             <div class="hoi4m-card">
                 <div class="hoi4m-card-head">
@@ -138,11 +162,61 @@ export function renderPage2Settings(container, app) {
         </div>
     `;
 
+    const refreshPromptPreview = () => {
+        const chatContextText = getRecentChatContext(s.contextMessages ?? 10);
+        let built;
+        if (activePromptTab === 'turn') {
+            built = buildTurnUpdatePrompts({
+                stateSummaryMarkdown: buildCompactStateSummary(state),
+                chatContextText,
+                defconLevel: s.defconLevel || 5,
+            });
+        } else if (activePromptTab === 'focus') {
+            built = buildFocusTreePrompts({ state, hidden: false });
+        } else if (activePromptTab === 'hiddenFocus') {
+            built = buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
+        } else {
+            built = buildInitCountryPrompts({
+                countryName: s.countryName || '（未填写国家名）',
+                scenarioDate: s.scenarioDate || '2026-01-01',
+                defconLevel: s.defconLevel || 5,
+                extraPrompt: s.extraPrompt || '',
+                chatContextText,
+            });
+        }
+        const sysEl = container.querySelector('#hoi4m-prompt-sys');
+        const userEl = container.querySelector('#hoi4m-prompt-user');
+        if (sysEl) sysEl.textContent = built.systemPrompt;
+        if (userEl) userEl.textContent = built.userPrompt;
+    };
+    refreshPromptPreview();
+
+    container.querySelectorAll('[data-prompt-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            activePromptTab = btn.dataset.promptTab;
+            container.querySelectorAll('[data-prompt-tab]').forEach((b) => b.classList.toggle('is-active', b === btn));
+            refreshPromptPreview();
+        });
+    });
+
+    container.querySelector('#hoi4m-copy-prompt')?.addEventListener('click', async () => {
+        const sys = container.querySelector('#hoi4m-prompt-sys')?.textContent || '';
+        const usr = container.querySelector('#hoi4m-prompt-user')?.textContent || '';
+        const text = `=== SYSTEM PROMPT ===\n${sys}\n\n=== USER PROMPT ===\n${usr}`;
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('已复制当前提示词到剪贴板', 'success');
+        } catch {
+            showToast('复制失败，请手动选中复制', 'warning');
+        }
+    });
+
     const bindSetting = (id, fn) => {
         container.querySelector(id)?.addEventListener('change', (e) => {
             fn(e.target);
             app.saveState();
             app.refreshHeader();
+            refreshPromptPreview();
         });
     };
     bindSetting('#hoi4m-set-country', (el) => { s.countryName = el.value.trim(); });
