@@ -92,7 +92,7 @@ export function renderPage2Settings(container, app) {
 
             <div class="hoi4m-action-bar">
                 <button type="button" class="hoi4m-btn hoi4m-btn-primary" id="hoi4m-btn-init-ai">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 初始化填表（页3+巨头+开局国策树）
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 初始化填表（页3+5个巨头+当前国策）
                 </button>
                 <button type="button" class="hoi4m-btn hoi4m-btn-accent" id="hoi4m-btn-turn-update">
                     <i class="fa-solid fa-rotate"></i> 立即读取聊天并结算回合

@@ -52,11 +52,9 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 【情报机构等级参考（1–5 级）】
 - 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
 
-【开局国策树生成规则（focusTree）】
-- 请一并生成 12~16 个开局主国策树节点（nodes），覆盖民生发展线(economy)、军事发展线(military)、科技发展线(tech)、政治变革线(politics)以及至少 2~3 条互斥的最终路线(final)。
-- 至少 2 个通往最终路线的关键国策(isCritical: true)请填写 criticalEvent（需要 PP 处理，否则增加社会撕裂度）。
-- 所有 prereqIds 与 exclusiveIds 必须引用本次返回的节点 id；坐标 (x, y) 按列错开避免重叠（x: 80~1350, y: 60~560，横向间距 >= 210，纵向间距 >= 120）。
-- 若要指定开局正在推进的国策，可将其 id 填入 focusTree.activeFocusId（同时保留 currentFocus 字段亦可）。`;
+【军工巨头与国策数量要求】
+- mios（军工巨头）：请务必生成 **5 个** 贴合该国背景的专属军工巨头（尽量覆盖陆战装甲、海军舰艇、航空战机、导弹/航天、电子雷达等不同领域）。
+- 国策：开局填表**只需生成 1 个正在进行中的 currentFocus**（完整约 40 个节点的国策树会在国策树页面单独生成）。`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -156,8 +154,8 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
   ],
   "mios": [
     {
-      "name": "专属军工巨头名称（如 通用汽车 / 洛克希德 / 北方工业 / 三菱 / 苏霍伊）",
-      "specialty": "主营领域（如 装甲车辆/战斗机/舰艇/导弹）",
+      "name": "专属军工巨头名称（请务必生成 5 个不同领域的军工巨头，如 通用汽车 / 洛克希德 / 北方工业 / 三菱 / 苏霍伊）",
+      "specialty": "主营领域（如 装甲车辆/战斗机/舰艇/导弹/电子雷达）",
       "level": 1,
       "xp": 0,
       "funds": 100,
@@ -169,37 +167,12 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     }
   ],
   "currentFocus": {
-    "title": "当前正在进行中的国策名称",
+    "title": "当前正在进行中的国策名称（开局仅生成这 1 个）",
     "branch": "economy|military|tech|politics",
     "desc": "国策简介",
     "effect": "完成后效果",
     "days": 70,
     "progressDays": 10
-  },
-  "focusTree": {
-    "activeFocusId": "eco_1",
-    "nodes": [
-      {
-        "id": "eco_1",
-        "branch": "economy|military|tech|politics|final",
-        "title": "国策名",
-        "desc": "背景描述",
-        "effect": "完成效果",
-        "days": 70,
-        "progressDays": 10,
-        "prereqIds": [],
-        "exclusiveIds": [],
-        "isCritical": false,
-        "criticalEvent": {
-          "title": "反对派反扑事件名（仅 isCritical=true 时需要，否则填 null）",
-          "desc": "事件说明",
-          "ppCost": 75,
-          "riftIncrease": 25
-        },
-        "x": 160,
-        "y": 70
-      }
-    ]
   },
   "unlocks": {
     "mio": { "unlocked": true, "reason": "" },
@@ -687,12 +660,12 @@ export function buildAcquisitionsPrompts({ state }) {
     const currency = state.acquisitions?.currencyName || '亿日元';
 
     const systemPrompt = `你是大战略全球资本、情报与组织收购顾问。
-请根据当前国家、剧本时间、盟友与竞争对手，生成 8~10 家贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
+请根据当前国家、剧本时间、盟友与竞争对手，生成 **15 家** 贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
 严格返回合法 JSON 对象，不要附加解释文字。
 - type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}
 - origin 只能取：domestic（本国资产）| ally（盟友国资产）| neutral（中立国资产）| rival（竞争国资产）| overlord（宗主国资产）
-- 优先生成 5~7 家 domestic 或 ally 资产（供玩家收购），再附上 2~3 家 rival / overlord 资产作为国际格局对照！
-- 组织覆盖尽量丰富（银行投资、民用实业、军工制造、矿产能源、媒体电视台、涉黑组织、私人佣兵、太空探索、科研机构、慈善机构${anomaly ? '，且必须包含 1~2 家类似 SCP基金会/脑叶公司/联邦控制局 的异常收容和控制机构' : ''}）。`;
+- 优先生成 10~12 家 domestic 或 ally 资产（供玩家收购），再附上 3~5 家 rival / overlord / neutral 资产作为国际格局对照！
+- 组织覆盖尽量丰富（银行投资、民用实业、军工制造、矿产能源、媒体电视台、涉黑组织、私人佣兵、太空探索、科研机构、慈善机构${anomaly ? '，且必须包含 2 家类似 SCP基金会/脑叶公司/联邦控制局 的异常收容和控制机构' : ''}）。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
