@@ -2,6 +2,7 @@
  * Page 6: Civilian Factory Construction, Megaprojects & Military Production Lines
  */
 
+import { generateMegaprojectsFromAI } from '../../actions.js';
 import { MEGAPROJECT_PRESETS } from '../../constants.js';
 import { getFactoryUsage, getMioModifier } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
@@ -36,22 +37,51 @@ export function renderPage6Industry(container, app) {
             </div>
         </div>
 
-        <!-- 国家级超级工程预设 -->
+        <!-- 国家级超级工程立项 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-monument"></i> 国家级超级工程立项</h3>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建普通民用工程</button>
+                <div class="hoi4m-inline-group">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-ind-ai-mega">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI 生成专属超级工程
+                    </button>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建普通民用工程</button>
+                </div>
             </div>
-            <div class="hoi4m-grid-4">
-                ${MEGAPROJECT_PRESETS.map((p, i) => `
-                    <div class="hoi4m-subcard hoi4m-mega-card">
-                        <strong>${escapeHtml(p.name)}</strong>
-                        <small class="hoi4m-muted">需民工 ${p.civFactories} ｜ 需 PP ${p.ppCost} ｜ ${p.totalDays} 天</small>
-                        <p class="hoi4m-muted" style="font-size:12px;">${escapeHtml(p.buff)}</p>
-                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" data-start-mega="${i}">立项开工</button>
+
+            ${(state.industry.megaprojectProposals || []).length ? `
+                <div class="hoi4m-sub-section" style="margin-top:0;padding-top:0;border-top:none;">
+                    <div class="hoi4m-muted" style="margin-bottom:6px;"><strong><i class="fa-solid fa-wand-magic-sparkles"></i> AI 专属规划方案（点击即可立项开工）：</strong></div>
+                    <div class="hoi4m-grid-3">
+                        ${state.industry.megaprojectProposals.map((p, i) => `
+                            <div class="hoi4m-subcard hoi4m-mega-card" style="border-color:rgba(212,166,58,0.45);">
+                                <div class="hoi4m-card-head" style="margin-bottom:2px;">
+                                    <strong>${escapeHtml(p.name)}</strong>
+                                    <button type="button" class="hoi4m-icon-btn" data-del-mprop="${i}" title="移除该提案">✕</button>
+                                </div>
+                                <small class="hoi4m-muted">需民工 ${p.civFactories} ｜ 需 PP ${p.ppCost} ｜ ${p.totalDays} 天</small>
+                                <p class="hoi4m-muted" style="font-size:12px;margin:2px 0;"><strong>增益：</strong>${escapeHtml(p.buff)}</p>
+                                ${p.notes ? `<p class="hoi4m-muted" style="font-size:11.5px;margin:0;">${escapeHtml(p.notes)}</p>` : ''}
+                                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" data-start-mprop="${i}">立项开工</button>
+                            </div>
+                        `).join('')}
                     </div>
-                `).join('')}
-            </div>
+                </div>
+            ` : `<p class="hoi4m-muted" style="margin:0 0 8px;">尚未生成本国专属超级工程方案，点击右上 <strong>“AI 生成专属超级工程”</strong> 可根据当前国家、时代与民工总量量身策划。</p>`}
+
+            <details class="hoi4m-details">
+                <summary>查看示范预设（4 个示例，仅供参考）</summary>
+                <div class="hoi4m-grid-4" style="margin-top:8px;">
+                    ${MEGAPROJECT_PRESETS.map((p, i) => `
+                        <div class="hoi4m-subcard hoi4m-mega-card">
+                            <strong>${escapeHtml(p.name)} <span class="hoi4m-badge">示范</span></strong>
+                            <small class="hoi4m-muted">需民工 ${p.civFactories} ｜ 需 PP ${p.ppCost} ｜ ${p.totalDays} 天</small>
+                            <p class="hoi4m-muted" style="font-size:12px;">${escapeHtml(p.buff)}</p>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-start-mega="${i}">套用示范立项</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </details>
         </section>
 
         <!-- 当前民用建筑与超级工程列表 -->
@@ -115,28 +145,70 @@ export function renderPage6Industry(container, app) {
         </section>
     `;
 
+    container.querySelector('#hoi4m-ind-ai-mega')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 策划中...';
+        try {
+            const props = await generateMegaprojectsFromAI(app);
+            showToast(`AI 已策划 ${props.length} 个超级工程立项方案！`, 'success');
+            renderPage6Industry(container, app);
+        } catch (err) {
+            showToast(`AI 生成失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    const startMegaproject = (preset) => {
+        if (!preset) return;
+        const pp = toNumber(state.overview.politicalPower, 0);
+        if (pp < preset.ppCost) {
+            showToast(`政治点数不足（需要 ${preset.ppCost} PP，当前 ${pp}）`, 'warning');
+            return;
+        }
+        state.overview.politicalPower = Number((pp - preset.ppCost).toFixed(1));
+        state.industry.civilianProjects.unshift({
+            id: uid('proj'),
+            name: preset.name,
+            type: 'megaproject',
+            civFactories: preset.civFactories,
+            ppCost: preset.ppCost,
+            totalDays: preset.totalDays,
+            progressDays: 0,
+            status: 'active',
+            buff: preset.buff || '',
+            notes: preset.notes || '',
+        });
+        addHistoryLog(state, `立项超级工程【${preset.name}】（占用 ${preset.civFactories} 民工，消耗 ${preset.ppCost} PP）`, 'industry');
+        app.saveState({ immediate: true });
+        app.refreshHeader();
+        showToast(`已立项：${preset.name}`, 'success');
+        renderPage6Industry(container, app);
+    };
+
+    container.querySelectorAll('[data-start-mprop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.startMprop);
+            const prop = deepClone(state.industry.megaprojectProposals?.[idx]);
+            if (prop) startMegaproject(prop);
+        });
+    });
+
+    container.querySelectorAll('[data-del-mprop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.industry.megaprojectProposals.splice(Number(btn.dataset.delMprop), 1);
+            app.saveState();
+            renderPage6Industry(container, app);
+        });
+    });
+
     container.querySelectorAll('[data-start-mega]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const preset = deepClone(MEGAPROJECT_PRESETS[Number(btn.dataset.startMega)]);
-            if (!preset) return;
-            const pp = toNumber(state.overview.politicalPower, 0);
-            if (pp < preset.ppCost) {
-                showToast(`政治点数不足（需要 ${preset.ppCost} PP，当前 ${pp}）`, 'warning');
-                return;
-            }
-            state.overview.politicalPower = Number((pp - preset.ppCost).toFixed(1));
-            state.industry.civilianProjects.unshift({
-                id: uid('proj'),
-                ...preset,
-                progressDays: 0,
-                status: 'active',
-                notes: '',
-            });
-            addHistoryLog(state, `立项超级工程【${preset.name}】（占用 ${preset.civFactories} 民工，消耗 ${preset.ppCost} PP）`, 'industry');
-            app.saveState({ immediate: true });
-            app.refreshHeader();
-            showToast(`已立项：${preset.name}`, 'success');
-            renderPage6Industry(container, app);
+            startMegaproject(preset);
         });
     });
 

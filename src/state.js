@@ -139,6 +139,7 @@ export function createDefaultState() {
             // blueprint: { id, name, category: 'infantry'|'tank'|'navy'|'aircraft', modules: [{ slot, name, desc }], stats: { attack, defense, armor, piercing, icCost, productionSpeed }, notes }
         },
         industry: {
+            megaprojectProposals: [], // AI-generated bespoke megaproject proposals
             civilianProjects: [],
             // { id, name, type: 'civilian'|'megaproject', civFactories, ppCost, totalDays, progressDays, status: 'active'|'completed', buff, notes }
             militaryLines: [],
@@ -159,6 +160,9 @@ export function createDefaultState() {
             mio: { unlocked: true, forceUnlocked: false, reason: '' },
             nukes: { unlocked: true, forceUnlocked: false, reason: '' },
             space: { unlocked: true, forceUnlocked: false, reason: '' },
+        },
+        customPrompts: {
+            // Optional per-tab overrides: { [tabKey]: { systemPrompt: string, userPrompt: string } }
         },
         historyLog: [], // [{ id, date, text, type }]
         snapshots: [], // [{ id, label, savedAt, date, data }]

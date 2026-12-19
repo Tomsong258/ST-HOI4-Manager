@@ -295,3 +295,108 @@ JSON 格式：
 
     return { systemPrompt, userPrompt };
 }
+
+export function buildEquipmentPrompts({ state, scope = 'all', category = 'infantry' }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '';
+    const eqEra = (state.military?.branches || [])
+        .map((b) => `${b.name}：${b.equipmentLevel || '未知'}`)
+        .join('；') || '按国家时代水平判断';
+    const scopeDesc = scope === 'all'
+        ? '请为步兵武器(infantry)、坦克装甲(tank)、海军舰艇(navy)、航空飞行器(aircraft)四个类别各设计 1 套专属主力装备。'
+        : `请仅为类别 "${category}" 设计 1~2 套符合该国国情的主力装备。`;
+
+    const systemPrompt = `你是《钢铁雄心4》风格的国防装备总设计师。
+请根据国家的时代背景、工业水平与军事科技特征，设计贴合现实或剧本设定的主力装备图纸（严格返回合法 JSON 对象，不要附加解释文字）。
+- 每个图纸包含 4 个自定义模块（如主武器/装甲/动力/航电等），模块名和描述要贴合该国工业特色与命名习惯。
+- 若该国是内陆国，海军舰艇可设计为内河巡逻艇/湖防艇或标注轻型舰艇；若为古代/近代剧本，请使用对应时代的装备体系。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+工业水平：${indLevel}
+各军种时代参考：${eqEra}
+生成范围：${scopeDesc}
+
+严格按以下 JSON 格式返回：
+{
+  "blueprints": [
+    {
+      "name": "符合该国命名风格的型号名",
+      "category": "infantry|tank|navy|aircraft",
+      "modules": [
+        { "slot": "主武器", "name": "模块名称", "desc": "性能与特点描述" },
+        { "slot": "防护/装甲", "name": "模块名称", "desc": "性能与特点描述" },
+        { "slot": "动力系统", "name": "模块名称", "desc": "性能与特点描述" },
+        { "slot": "观瞄/电子", "name": "模块名称", "desc": "性能与特点描述" }
+      ],
+      "stats": {
+        "attack": 30,
+        "defense": 22,
+        "armor": 40,
+        "piercing": 35,
+        "icCost": 45,
+        "productionSpeed": 18
+      },
+      "notes": "设计定位与优缺点简述"
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildMegaprojectsPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const gdp = state.economy?.gdp || '未知';
+    const civ = state.economy?.civilianFactories ?? 0;
+    const indLevel = state.economy?.industrialLevel || '';
+    const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
+
+    const systemPrompt = `你是大战略国家发展规划委员会首席顾问。
+请根据指定国家的地理条件、剧本时代、工业实力、民用工厂总数与当前面临的问题，策划 4~5 个具有鲜明国家特色与史诗感的“国家级超级工程”立项方案。
+严格返回合法 JSON 对象，不要附加任何多余文字。
+- civFactories（占用民工数）必须与该国可用民工总量匹配（例如：普通工程占总民工 10%~25%，终极奇观工程可占 50%~110% 造成战略取舍；古代或弱国请按小规模设计）。
+- totalDays（工期天数）建议在 180~1440 天之间。
+- buff 写清楚竣工后的具体国家增益效果。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+GDP：${gdp}｜工业水平：${indLevel}｜可用民用工厂总量：${civ}
+当前国内问题：${issues}
+
+请严格按以下 JSON 格式返回：
+{
+  "proposals": [
+    {
+      "name": "超级工程名称（贴合本国地理与时代）",
+      "type": "megaproject",
+      "civFactories": 180,
+      "ppCost": 120,
+      "totalDays": 450,
+      "buff": "竣工后具体国家增益 Buff",
+      "notes": "立项背景与战略意义简述"
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+/**
+ * Resolve custom prompt overrides saved by the player (supports optional placeholders).
+ */
+export function resolvePromptWithOverride(defaultPrompts, override, vars = {}) {
+    if (!override || (!override.systemPrompt?.trim() && !override.userPrompt?.trim())) {
+        return defaultPrompts;
+    }
+    const replaceVars = (str) => {
+        if (!str) return '';
+        return String(str).replace(/\{\{(\w+)\}\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+    };
+    return {
+        systemPrompt: override.systemPrompt?.trim() ? replaceVars(override.systemPrompt) : defaultPrompts.systemPrompt,
+        userPrompt: override.userPrompt?.trim() ? replaceVars(override.userPrompt) : defaultPrompts.userPrompt,
+    };
+}

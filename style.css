@@ -489,6 +489,15 @@
 .hoi4m-snap-item small { display: block; }
 .hoi4m-details { margin-top: 10px; font-size: 12.5px; }
 .hoi4m-details summary { cursor: pointer; color: var(--hoi4m-accent); font-weight: 600; }
+.hoi4m-prompt-editor {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    resize: vertical;
+    background: #0d1117;
+    color: #d6e2f0;
+}
 .hoi4m-pre {
     margin: 0;
     padding: 10px 12px;

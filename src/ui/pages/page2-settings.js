@@ -6,7 +6,7 @@ import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } fr
 import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays } from '../../engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
-import { buildFocusTreePrompts, buildInitCountryPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
+import { buildFocusTreePrompts, buildEquipmentPrompts, buildInitCountryPrompts, buildMegaprojectsPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
 import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
 
@@ -107,21 +107,33 @@ export function renderPage2Settings(container, app) {
 
         <div class="hoi4m-card">
             <details class="hoi4m-details" id="hoi4m-prompt-details" open>
-                <summary><i class="fa-solid fa-code"></i> 查看发给 AI 的提示词（实时预览）</summary>
+                <summary><i class="fa-solid fa-code"></i> 查看 / 自定义发给 AI 的提示词（可直接修改）</summary>
                 <div class="hoi4m-tabs" style="margin:10px 0 8px;">
-                    <button type="button" class="hoi4m-tab ${activePromptTab === 'init' ? 'is-active' : ''}" data-prompt-tab="init">开局填表</button>
-                    <button type="button" class="hoi4m-tab ${activePromptTab === 'turn' ? 'is-active' : ''}" data-prompt-tab="turn">回合结算</button>
-                    <button type="button" class="hoi4m-tab ${activePromptTab === 'focus' ? 'is-active' : ''}" data-prompt-tab="focus">主国策树</button>
-                    <button type="button" class="hoi4m-tab ${activePromptTab === 'hiddenFocus' ? 'is-active' : ''}" data-prompt-tab="hiddenFocus">隐藏国策树</button>
-                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-copy-prompt" style="margin-left:auto;">
-                        <i class="fa-regular fa-copy"></i> 复制当前提示词
-                    </button>
+                    ${renderPromptTab('init', '开局填表', state.customPrompts)}
+                    ${renderPromptTab('turn', '回合结算', state.customPrompts)}
+                    ${renderPromptTab('focus', '主国策树', state.customPrompts)}
+                    ${renderPromptTab('hiddenFocus', '隐藏国策树', state.customPrompts)}
+                    ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
+                    ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
                 </div>
                 <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
-                    <div class="hoi4m-muted" style="margin-bottom:4px;"><strong>System Prompt：</strong></div>
-                    <pre class="hoi4m-pre" id="hoi4m-prompt-sys"></pre>
-                    <div class="hoi4m-muted" style="margin:8px 0 4px;"><strong>User Prompt：</strong></div>
-                    <pre class="hoi4m-pre" id="hoi4m-prompt-user"></pre>
+                    <div class="hoi4m-card-head" style="margin-bottom:4px;">
+                        <span class="hoi4m-muted"><strong>System Prompt：</strong><span id="hoi4m-prompt-override-badge"></span></span>
+                        <div class="hoi4m-inline-group">
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-save-prompt">
+                                <i class="fa-solid fa-floppy-disk"></i> 保存为自定义
+                            </button>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-reset-prompt">
+                                <i class="fa-solid fa-rotate-left"></i> 恢复默认
+                            </button>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-copy-prompt">
+                                <i class="fa-regular fa-copy"></i> 复制
+                            </button>
+                        </div>
+                    </div>
+                    <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-prompt-sys" rows="8"></textarea>
+                    <div class="hoi4m-muted" style="margin:8px 0 4px;"><strong>User Prompt：</strong>（保存自定义后，若保留 <code>{{COUNTRY}}</code>、<code>{{DATE}}</code>、<code>{{DEFCON}}</code>、<code>{{STATE}}</code>、<code>{{CHAT}}</code> 占位符会在调用时自动替换；直接改成纯文本也会原样发送）</div>
+                    <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-prompt-user" rows="12"></textarea>
                 </div>
             </details>
         </div>
@@ -162,32 +174,43 @@ export function renderPage2Settings(container, app) {
         </div>
     `;
 
-    const refreshPromptPreview = () => {
+    const buildDefaultForTab = (tab) => {
         const chatContextText = getRecentChatContext(s.contextMessages ?? 10);
-        let built;
-        if (activePromptTab === 'turn') {
-            built = buildTurnUpdatePrompts({
+        if (tab === 'turn') {
+            return buildTurnUpdatePrompts({
                 stateSummaryMarkdown: buildCompactStateSummary(state),
                 chatContextText,
                 defconLevel: s.defconLevel || 5,
             });
-        } else if (activePromptTab === 'focus') {
-            built = buildFocusTreePrompts({ state, hidden: false });
-        } else if (activePromptTab === 'hiddenFocus') {
-            built = buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
-        } else {
-            built = buildInitCountryPrompts({
-                countryName: s.countryName || '（未填写国家名）',
-                scenarioDate: s.scenarioDate || '2026-01-01',
-                defconLevel: s.defconLevel || 5,
-                extraPrompt: s.extraPrompt || '',
-                chatContextText,
-            });
         }
+        if (tab === 'focus') return buildFocusTreePrompts({ state, hidden: false });
+        if (tab === 'hiddenFocus') return buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
+        if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
+        if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
+        return buildInitCountryPrompts({
+            countryName: s.countryName || '（未填写国家名）',
+            scenarioDate: s.scenarioDate || '2026-01-01',
+            defconLevel: s.defconLevel || 5,
+            extraPrompt: s.extraPrompt || '',
+            chatContextText,
+        });
+    };
+
+    const refreshPromptPreview = () => {
+        if (!state.customPrompts) state.customPrompts = {};
+        const override = state.customPrompts[activePromptTab];
+        const hasOverride = Boolean(override && (override.systemPrompt?.trim() || override.userPrompt?.trim()));
+        const built = buildDefaultForTab(activePromptTab);
         const sysEl = container.querySelector('#hoi4m-prompt-sys');
         const userEl = container.querySelector('#hoi4m-prompt-user');
-        if (sysEl) sysEl.textContent = built.systemPrompt;
-        if (userEl) userEl.textContent = built.userPrompt;
+        const badgeEl = container.querySelector('#hoi4m-prompt-override-badge');
+        if (sysEl) sysEl.value = hasOverride ? (override.systemPrompt ?? built.systemPrompt) : built.systemPrompt;
+        if (userEl) userEl.value = hasOverride ? (override.userPrompt ?? built.userPrompt) : built.userPrompt;
+        if (badgeEl) {
+            badgeEl.innerHTML = hasOverride
+                ? '<span class="hoi4m-badge hoi4m-badge-accent">已使用自定义提示词</span>'
+                : '<span class="hoi4m-badge">当前为默认动态模板</span>';
+        }
     };
     refreshPromptPreview();
 
@@ -199,9 +222,28 @@ export function renderPage2Settings(container, app) {
         });
     });
 
+    container.querySelector('#hoi4m-save-prompt')?.addEventListener('click', () => {
+        if (!state.customPrompts) state.customPrompts = {};
+        const sysVal = container.querySelector('#hoi4m-prompt-sys')?.value || '';
+        const userVal = container.querySelector('#hoi4m-prompt-user')?.value || '';
+        state.customPrompts[activePromptTab] = { systemPrompt: sysVal, userPrompt: userVal };
+        app.saveState({ immediate: true });
+        renderPage2Settings(container, app);
+        showToast('已保存当前标签页的自定义提示词', 'success');
+    });
+
+    container.querySelector('#hoi4m-reset-prompt')?.addEventListener('click', () => {
+        if (state.customPrompts && state.customPrompts[activePromptTab]) {
+            delete state.customPrompts[activePromptTab];
+            app.saveState({ immediate: true });
+        }
+        renderPage2Settings(container, app);
+        showToast('已恢复默认提示词模板', 'info');
+    });
+
     container.querySelector('#hoi4m-copy-prompt')?.addEventListener('click', async () => {
-        const sys = container.querySelector('#hoi4m-prompt-sys')?.textContent || '';
-        const usr = container.querySelector('#hoi4m-prompt-user')?.textContent || '';
+        const sys = container.querySelector('#hoi4m-prompt-sys')?.value || '';
+        const usr = container.querySelector('#hoi4m-prompt-user')?.value || '';
         const text = `=== SYSTEM PROMPT ===\n${sys}\n\n=== USER PROMPT ===\n${usr}`;
         try {
             await navigator.clipboard.writeText(text);
@@ -359,4 +401,9 @@ export function renderPage2Settings(container, app) {
             showToast(`导入失败：${err.message}`, 'error');
         }
     });
+}
+
+function renderPromptTab(key, label, customPrompts) {
+    const isCustom = Boolean(customPrompts?.[key] && (customPrompts[key].systemPrompt?.trim() || customPrompts[key].userPrompt?.trim()));
+    return `<button type="button" class="hoi4m-tab ${activePromptTab === key ? 'is-active' : ''}" data-prompt-tab="${key}">${label}${isCustom ? ' ★' : ''}</button>`;
 }

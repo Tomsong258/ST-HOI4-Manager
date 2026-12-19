@@ -6,7 +6,14 @@ import { callLLM, parseJsonFromLLM } from './api.js';
 import { CABINET_ROLES } from './constants.js';
 import { advanceDays, applySocialRiftChange, recomputeFocusAvailability } from './engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
-import { buildFocusTreePrompts, buildInitCountryPrompts, buildTurnUpdatePrompts } from './prompts.js';
+import {
+    buildEquipmentPrompts,
+    buildFocusTreePrompts,
+    buildInitCountryPrompts,
+    buildMegaprojectsPrompts,
+    buildTurnUpdatePrompts,
+    resolvePromptWithOverride,
+} from './prompts.js';
 import { addHistoryLog, createSnapshot, getSTContext, saveChatState } from './state.js';
 import { clamp, toNumber, uid } from './utils/dom.js';
 
@@ -33,12 +40,19 @@ export async function initializeCountryFromAI(app) {
     const scenarioDate = String(state.settings?.scenarioDate || '2026-01-01').trim();
     const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
 
-    const { systemPrompt, userPrompt } = buildInitCountryPrompts({
+    const defaults = buildInitCountryPrompts({
         countryName,
         scenarioDate,
         defconLevel: state.settings?.defconLevel || 5,
         extraPrompt: state.settings?.extraPrompt || '',
         chatContextText,
+    });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.init, {
+        COUNTRY: countryName,
+        DATE: scenarioDate,
+        DEFCON: state.settings?.defconLevel || 5,
+        EXTRA: state.settings?.extraPrompt || '',
+        CHAT: chatContextText,
     });
 
     const raw = await callLLM({
@@ -295,10 +309,18 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         return { skipped: true };
     }
 
-    const { systemPrompt, userPrompt } = buildTurnUpdatePrompts({
-        stateSummaryMarkdown: buildCompactStateSummary(state),
+    const stateSummaryMarkdown = buildCompactStateSummary(state);
+    const defaults = buildTurnUpdatePrompts({
+        stateSummaryMarkdown,
         chatContextText,
         defconLevel: state.settings?.defconLevel || 5,
+    });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.turn, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+        STATE: stateSummaryMarkdown,
+        CHAT: chatContextText,
     });
 
     const raw = await callLLM({
@@ -427,7 +449,13 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
 
 export async function generateFocusTreeFromAI(app, { hidden = false, reason = '' } = {}) {
     const state = app.state;
-    const { systemPrompt, userPrompt } = buildFocusTreePrompts({ state, hidden, reason });
+    const defaults = buildFocusTreePrompts({ state, hidden, reason });
+    const tabKey = hidden ? 'hiddenFocus' : 'focus';
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.[tabKey], {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        REASON: reason || '',
+    });
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -488,4 +516,89 @@ export async function generateFocusTreeFromAI(app, { hidden = false, reason = ''
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return mapped;
+}
+
+export async function generateEquipmentFromAI(app, { scope = 'all', category = 'infantry' } = {}) {
+    const state = app.state;
+    const defaults = buildEquipmentPrompts({ state, scope, category });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.equipment, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        CATEGORY: category,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.blueprints) ? parsed.blueprints : [];
+    if (list.length === 0) throw new Error('AI 未返回有效的装备图纸数组');
+
+    const validCats = new Set(['infantry', 'tank', 'navy', 'aircraft']);
+    const added = list.map((bp, i) => ({
+        id: uid('bp'),
+        name: bp.name || `AI 设计装备 ${i + 1}`,
+        category: validCats.has(bp.category) ? bp.category : category,
+        modules: Array.isArray(bp.modules) && bp.modules.length
+            ? bp.modules.map((m) => ({
+                slot: m.slot || '模块',
+                name: m.name || '',
+                desc: m.desc || '',
+            }))
+            : [{ slot: '核心', name: '', desc: '' }],
+        stats: {
+            attack: toNumber(bp.stats?.attack, 25),
+            defense: toNumber(bp.stats?.defense, 20),
+            armor: toNumber(bp.stats?.armor, 20),
+            piercing: toNumber(bp.stats?.piercing, 20),
+            icCost: Math.max(1, toNumber(bp.stats?.icCost, 40)),
+            productionSpeed: Math.max(0.5, toNumber(bp.stats?.productionSpeed, 15)),
+        },
+        notes: bp.notes || '',
+    }));
+
+    if (!Array.isArray(state.designer.blueprints)) state.designer.blueprints = [];
+    state.designer.blueprints.unshift(...added);
+    addHistoryLog(state, `AI 设计了 ${added.length} 套装备图纸（${added.map((x) => x.name).join('、')}）`, 'tech');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return added;
+}
+
+export async function generateMegaprojectsFromAI(app) {
+    const state = app.state;
+    const defaults = buildMegaprojectsPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.megaprojects, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.proposals) ? parsed.proposals : [];
+    if (list.length === 0) throw new Error('AI 未返回有效的超级工程提案');
+
+    const proposals = list.map((p, i) => ({
+        id: uid('mprop'),
+        name: p.name || `超级工程提案 ${i + 1}`,
+        type: 'megaproject',
+        civFactories: Math.max(1, Math.round(toNumber(p.civFactories, 100))),
+        ppCost: Math.max(0, Math.round(toNumber(p.ppCost, 100))),
+        totalDays: Math.max(30, Math.round(toNumber(p.totalDays, 360))),
+        buff: p.buff || '',
+        notes: p.notes || '',
+    }));
+
+    state.industry.megaprojectProposals = proposals;
+    addHistoryLog(state, `AI 策划了 ${proposals.length} 个国家级超级工程立项方案`, 'industry');
+    saveChatState(state, { immediate: true });
+    return proposals;
 }

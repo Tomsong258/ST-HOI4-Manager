@@ -3,6 +3,7 @@
  * Supports manual module editing, 2026 modern tech templates, and direct assignment to Page 6 production lines.
  */
 
+import { generateEquipmentFromAI } from '../../actions.js';
 import { MODERN_2026_EQUIPMENT_TEMPLATES } from '../../constants.js';
 import { deepClone, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
@@ -23,13 +24,19 @@ export function renderPage5Designer(container, app) {
         <div class="hoi4m-page-head hoi4m-flex-between">
             <div>
                 <h2><i class="fa-solid fa-wrench"></i> 装备设计界面</h2>
-                <p class="hoi4m-muted">可手动输入模块名称与配件描述，或一键载入 2026 年现代科技默认模板；完成后可直接安排军用工厂量产。</p>
+                <p class="hoi4m-muted">可让 AI 根据当前国家与时代先行设计一整套装备图纸，或手动编辑模块与载入 2026 示范模板；完成后可直接安排军工量产。</p>
             </div>
             <div class="hoi4m-inline-group">
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-eq-load-2026">
-                    <i class="fa-solid fa-microchip"></i> 套用 2026 现代模板
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-eq-ai-all">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 设计全套 (4 类)
                 </button>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-eq-new">+ 新建空白图纸</button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-eq-ai-cat">
+                    <i class="fa-solid fa-wand-sparkles"></i> AI 设计当前分类
+                </button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-eq-load-2026">
+                    <i class="fa-solid fa-microchip"></i> 套用 2026 示范模板
+                </button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-eq-new">+ 新建空白图纸</button>
             </div>
         </div>
 
@@ -91,6 +98,40 @@ export function renderPage5Designer(container, app) {
             activeCategory = btn.dataset.eqCat;
             renderPage5Designer(container, app);
         });
+    });
+
+    container.querySelector('#hoi4m-eq-ai-all')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 设计中...';
+        try {
+            const added = await generateEquipmentFromAI(app, { scope: 'all' });
+            showToast(`AI 已设计 ${added.length} 套主力装备图纸！`, 'success');
+            renderPage5Designer(container, app);
+        } catch (err) {
+            showToast(`AI 设计失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-eq-ai-cat')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 设计中...';
+        try {
+            const added = await generateEquipmentFromAI(app, { scope: 'category', category: activeCategory });
+            showToast(`AI 已为当前分类设计 ${added.length} 套装备！`, 'success');
+            renderPage5Designer(container, app);
+        } catch (err) {
+            showToast(`AI 设计失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
     });
 
     container.querySelector('#hoi4m-eq-load-2026')?.addEventListener('click', () => {
