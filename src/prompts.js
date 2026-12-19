@@ -42,7 +42,15 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 - 太空 / 科幻时代部队
 
 【能力解锁判断】
-- 对欠发达国家或古代剧本，请将 unlocks.space.unlocked / unlocks.nukes.unlocked / unlocks.mio.unlocked 设为 false 并写明 reason。`;
+- 对欠发达国家或古代剧本，请将 unlocks.space.unlocked / unlocks.nukes.unlocked / unlocks.mio.unlocked 设为 false 并写明 reason。
+
+【现行国家法令枚举（请严格使用英文 key）】
+- laws.conscription（征兵法案）：volunteer | limited | extensive | service | scraping
+- laws.economyMob（经济动员）：civilian | early | partial | war | total
+- laws.trade（贸易法案）：free | export | limited | closed
+
+【情报机构等级参考（1–5 级）】
+- 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -66,6 +74,11 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "nationalSpirits": [
       { "name": "国家精神名（请务必生成 3~5 个贴合该国国情的核心国家精神，涵盖优势与结构性短板）", "effect": "具体数值/剧情影响", "type": "pos|neg|mixed" }
     ]
+  },
+  "laws": {
+    "conscription": "volunteer|limited|extensive|service|scraping",
+    "economyMob": "civilian|early|partial|war|total",
+    "trade": "free|export|limited|closed"
   },
   "economy": {
     "gdp": "如 19.5 万亿美元",
@@ -113,9 +126,13 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "enemyActions": "敌国对本国的渗透或情报行动"
   },
   "diplomacy": {
+    "worldTension": 35,
     "allies": [{ "name": "盟友国", "note": "关系说明" }],
     "rivals": [{ "name": "竞争对手", "note": "摩擦点" }],
-    "atWar": []
+    "atWar": [],
+    "organizations": [{ "name": "如 联合国安理会 / 北约 / 金砖国家", "role": "常任理事国/成员国", "note": "" }],
+    "sanctions": [{ "direction": "imposed|received", "target": "对象国家/联盟", "content": "芯片/能源/金融制裁内容" }],
+    "treaties": [{ "name": "条约/军火贸易/租借法案名", "partners": "缔约国", "note": "条款简述" }]
   },
   "issues": [
     { "title": "问题标题", "desc": "成因与影响", "severity": "low|medium|high" }
@@ -236,9 +253,11 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const ideology = state.overview?.ideology || '';
     const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
+    const spiritsBrief = (state.overview?.nationalSpirits || []).map((s) => `${s.name}(${s.effect || ''})`).join('；') || '无';
     const ecoBrief = `工业水平：${state.economy?.industrialLevel || '未知'}｜经济状态：${state.economy?.economyState || '未知'}｜民工 ${state.economy?.civilianFactories ?? 0} / 军工 ${state.economy?.militaryFactories ?? 0}`;
+    const lawBrief = `征兵=${state.laws?.conscription || 'volunteer'} / 经济动员=${state.laws?.economyMob || 'civilian'} / 贸易=${state.laws?.trade || 'export'}`;
     const nukeBrief = `${state.military?.nukes?.status || '未知'}（${state.military?.nukes?.warheads ?? 0} 枚）`;
-    const dipBrief = `盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}`;
+    const dipBrief = `紧张度 ${state.diplomacy?.worldTension ?? 25}%；盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}；组织：${(state.diplomacy?.organizations || []).map((x) => x.name).join('、') || '无'}；制裁：${(state.diplomacy?.sanctions || []).map((x) => `${x.direction === 'imposed' ? '发起' : '遭受'}${x.target}`).join('、') || '无'}`;
 
     const systemPrompt = `你是《钢铁雄心4》国策树设计师。请为指定国家设计结构清晰、具战略分支与最终路线的国策树 JSON。
 严格要求：
@@ -273,12 +292,14 @@ JSON 格式：
     }
   ]
 }`
-        : `请为【${country}】（${date}，当前政体/意识形态：${state.overview?.government || ''} / ${ideology}，当前主要问题：${issues}）生成一套**完整国策树**。
+        : `请为【${country}】（${date}，当前政体/执政党/意识形态：${state.overview?.government || ''} / ${state.overview?.rulingParty || ''} / ${ideology}，当前主要问题：${issues}）生成一套**完整国策树**。
 当前基准数据参考：
-- ${ecoBrief}
+- 核心国家精神：${spiritsBrief}
+- 经济与工厂：${ecoBrief}
+- 现行法令：${lawBrief}
 - 核武：${nukeBrief}
-- 外交：${dipBrief}
-注意包含民生线、军事线、科技线、政治线与至少 2-3 条互斥最终路线。
+- 外交与紧张度：${dipBrief}
+注意包含民生线(economy)、军事线(military)、科技线(tech)、政治线(politics)与至少 2-3 条互斥最终路线(final)。
 
 JSON 格式：
 {

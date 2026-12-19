@@ -27,7 +27,7 @@ function buildLorebookSections(state) {
     const ec = state.economy || {};
     const usage = getFactoryUsage(state);
     const activeFocus = getCurrentFocusNode(state);
-    const spirits = (ov.nationalSpirits || []).map((s) => `- ${s.name}${s.effect ? `：${s.effect}` : ''}`).join('\n') || '- 无';
+    const spirits = (ov.nationalSpirits || []).map((s) => `- ${s.name}[${s.type === 'pos' ? '正面' : s.type === 'neg' ? '负面' : '复合'}]${s.effect ? `：${s.effect}` : ''}`).join('\n') || '- 无';
     const allies = (state.diplomacy?.allies || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
     const rivals = (state.diplomacy?.rivals || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
     const atWar = (state.diplomacy?.atWar || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
@@ -93,8 +93,14 @@ function buildLorebookSections(state) {
         .join('\n') || '- 无';
     const cw = state.focusTree?.civilWar || { status: 'none' };
     const cwLabel = { none: '无', active: '内战进行中', won: '内战已胜（后续关键国策免负面事件）', lost: '内战失败（国策锁死）' }[cw.status] || '无';
-    const doneFocuses = (state.focusTree?.activeTree === 'hidden' ? state.focusTree?.hiddenNodes : state.focusTree?.nodes || [])
+    const activeTreeNodes = state.focusTree?.activeTree === 'hidden' ? (state.focusTree?.hiddenNodes || []) : (state.focusTree?.nodes || []);
+    const doneFocuses = activeTreeNodes
         .filter((n) => n.status === 'completed')
+        .map((n) => n.title)
+        .join('、') || '无';
+    const availFocuses = activeTreeNodes
+        .filter((n) => n.status === 'available')
+        .slice(0, 8)
         .map((n) => n.title)
         .join('、') || '无';
 
@@ -137,7 +143,7 @@ function buildLorebookSections(state) {
             keys: ['经济', 'GDP', '财政', '预算', '工厂', '民工', '军工', '工业', '超级工程', '建设', '产能', '通胀', '债务', '贸易'],
             constant: allConstant,
             order: 92,
-            content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}（${ec.growthRate || ''}）｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}\n\n## 私人资金与已收购/控股组织\n- 玩家可用资金：${acq.cash ?? 0} ${acq.currencyName || '亿日元'}｜汇率：${acq.cashPerPP || 1} ${acq.currencyName || '亿日元'} ↔ 1 PP\n- 世界异常/灵能现象：${acq.anomalyEnabled ? '存在（已解锁异常收容和控制机构）' : '无'}\n${ownedOrgsMd}`,
+            content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}${ec.gdpNote ? `（${ec.gdpNote}）` : ''}｜增速：${ec.growthRate || '未知'}｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}\n\n## 私人资金与已收购/控股组织\n- 玩家可用资金：${acq.cash ?? 0} ${acq.currencyName || '亿日元'}｜汇率：${acq.cashPerPP || 1} ${acq.currencyName || '亿日元'} ↔ 1 PP\n- 世界异常/灵能现象：${acq.anomalyEnabled ? '存在（已解锁异常收容和控制机构）' : '无'}\n${ownedOrgsMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.military,
@@ -158,7 +164,7 @@ function buildLorebookSections(state) {
             keys: ['国策', '社会撕裂', '内战', '问题', '政治', '抗议', '罢工'],
             constant: true,
             order: 95,
-            content: `# 国策路线、社会撕裂与国内问题\n- 当前国策树：${state.focusTree?.activeTree === 'hidden' ? `隐藏路线（${state.focusTree?.hiddenTreeName || '未命名'}）` : '常规主线'}\n- 正在推进国策：${activeFocus ? `${activeFocus.title}（剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} 天）` : '无'}\n- 社会撕裂度：${Math.round(state.focusTree?.socialRift || 0)}%｜内战状态：${cwLabel}\n- 已完成国策：${doneFocuses}\n${state.focusTree?.pendingEvent ? `- 待处理关键事件：${state.focusTree.pendingEvent.title}（需 ${state.focusTree.pendingEvent.ppCost} PP）\n` : ''}\n## 国内面临的问题\n${issuesMd}`,
+            content: `# 国策路线、社会撕裂与国内问题\n- 当前国策树：${state.focusTree?.activeTree === 'hidden' ? `隐藏路线（${state.focusTree?.hiddenTreeName || '未命名'}）` : '常规主线'}\n- 正在推进国策：${activeFocus ? `${activeFocus.title}（剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} 天）` : '无'}\n- 当前可选待点国策：${availFocuses}\n- 社会撕裂度：${Math.round(state.focusTree?.socialRift || 0)}%｜内战状态：${cwLabel}\n- 已完成国策：${doneFocuses}\n${state.focusTree?.pendingEvent ? `- 待处理关键事件：${state.focusTree.pendingEvent.title}（需 ${state.focusTree.pendingEvent.ppCost} PP）\n` : ''}\n## 国内面临的问题\n${issuesMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.space,

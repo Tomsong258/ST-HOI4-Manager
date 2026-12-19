@@ -99,6 +99,18 @@ export async function initializeCountryFromAI(app) {
         state.settings.scenarioDate = state.overview.date;
     }
 
+    // Laws
+    if (parsed.laws && typeof parsed.laws === 'object') {
+        const validCons = new Set(['volunteer', 'limited', 'extensive', 'service', 'scraping']);
+        const validEcon = new Set(['civilian', 'early', 'partial', 'war', 'total']);
+        const validTrade = new Set(['free', 'export', 'limited', 'closed']);
+        state.laws = {
+            conscription: validCons.has(parsed.laws.conscription) ? parsed.laws.conscription : (state.laws?.conscription || 'volunteer'),
+            economyMob: validEcon.has(parsed.laws.economyMob) ? parsed.laws.economyMob : (state.laws?.economyMob || 'civilian'),
+            trade: validTrade.has(parsed.laws.trade) ? parsed.laws.trade : (state.laws?.trade || 'export'),
+        };
+    }
+
     // Economy
     if (parsed.economy) {
         const ec = parsed.economy;
@@ -192,10 +204,41 @@ export async function initializeCountryFromAI(app) {
         })).filter((x) => x.name) : [];
         state.diplomacy = {
             ...state.diplomacy,
+            worldTension: parsed.diplomacy.worldTension !== undefined
+                ? clamp(toNumber(parsed.diplomacy.worldTension, 25), 0, 100)
+                : (state.diplomacy?.worldTension ?? 25),
             allies: mapDip(parsed.diplomacy.allies),
             rivals: mapDip(parsed.diplomacy.rivals),
             atWar: mapDip(parsed.diplomacy.atWar),
+            organizations: Array.isArray(parsed.diplomacy.organizations)
+                ? parsed.diplomacy.organizations.map((o) => ({
+                    id: uid('org'),
+                    name: o?.name || '',
+                    role: o?.role || '成员国',
+                    status: 'active',
+                    note: o?.note || '',
+                })).filter((o) => o.name)
+                : (state.diplomacy?.organizations || []),
+            sanctions: Array.isArray(parsed.diplomacy.sanctions)
+                ? parsed.diplomacy.sanctions.map((sc) => ({
+                    id: uid('sanc'),
+                    direction: sc?.direction === 'received' ? 'received' : 'imposed',
+                    target: sc?.target || '',
+                    content: sc?.content || '',
+                    note: sc?.note || '',
+                })).filter((sc) => sc.target)
+                : (state.diplomacy?.sanctions || []),
+            treaties: Array.isArray(parsed.diplomacy.treaties)
+                ? parsed.diplomacy.treaties.map((tr) => ({
+                    id: uid('trt'),
+                    name: tr?.name || '',
+                    partners: tr?.partners || '',
+                    type: tr?.type || '条约',
+                    note: tr?.note || '',
+                })).filter((tr) => tr.name)
+                : (state.diplomacy?.treaties || []),
         };
+        syncDefconWithTension(state);
     }
 
     // Issues
@@ -517,6 +560,13 @@ export async function generateFocusTreeFromAI(app, { hidden = false, reason = ''
         x: toNumber(n.x, 120 + (idx % 5) * 230),
         y: toNumber(n.y, 70 + Math.floor(idx / 5) * 140),
     }));
+
+    // Sanitize dangling prereqIds / exclusiveIds so SVG links and availability never break
+    const validIds = new Set(mapped.map((n) => n.id));
+    for (const node of mapped) {
+        node.prereqIds = node.prereqIds.filter((id) => id !== node.id && validIds.has(id));
+        node.exclusiveIds = node.exclusiveIds.filter((id) => id !== node.id && validIds.has(id));
+    }
 
     createSnapshot(state, hidden ? '生成隐藏国策树前' : '重绘国策树前');
 
