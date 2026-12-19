@@ -14,6 +14,7 @@ import {
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
+    buildMiosPrompts,
     buildSpaceProgramPrompts,
     buildSpecialProjectsPrompts,
     buildTechTreePrompts,
@@ -151,6 +152,7 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('news', '世界新闻', state.customPrompts)}
                     ${renderPromptTab('acquisitions', '组织收购', state.customPrompts)}
                     ${renderPromptTab('cabinetPool', '内阁备选', state.customPrompts)}
+                    ${renderPromptTab('mios', '军工巨头', state.customPrompts)}
                 </div>
                 <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
                     <div class="hoi4m-card-head" style="margin-bottom:4px;">
@@ -230,6 +232,7 @@ export function renderPage2Settings(container, app) {
         if (tab === 'news') return buildWorldNewsPrompts({ state, chatContextText });
         if (tab === 'acquisitions') return buildAcquisitionsPrompts({ state });
         if (tab === 'cabinetPool') return buildCabinetPoolPrompts({ state });
+        if (tab === 'mios') return buildMiosPrompts({ state });
         return buildInitCountryPrompts({
             countryName: s.countryName || '（未填写国家名）',
             scenarioDate: s.scenarioDate || '2026-01-01',

@@ -14,6 +14,7 @@ import {
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
+    buildMiosPrompts,
     buildSpaceProgramPrompts,
     buildSpecialProjectsPrompts,
     buildTechTreePrompts,
@@ -1086,4 +1087,62 @@ export async function generateTechTreeFromAI(app) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return nodes;
+}
+
+export async function generateMiosFromAI(app) {
+    const state = app.state;
+    const defaults = buildMiosPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.mios, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.mios) ? parsed.mios : [];
+    if (!list.length) throw new Error('AI 未返回有效的军工巨头数组');
+
+    if (!Array.isArray(state.mios)) state.mios = [];
+    const existingNames = new Set(state.mios.map((m) => String(m.name || '').trim().toLowerCase()));
+    const added = [];
+    for (const m of list) {
+        const name = String(m?.name || '').trim();
+        if (!name || existingNames.has(name.toLowerCase())) continue;
+        existingNames.add(name.toLowerCase());
+        added.push({
+            id: uid('mio'),
+            name,
+            specialty: m.specialty || '综合军工',
+            level: Math.max(1, Math.round(toNumber(m.level, 1))),
+            xp: Math.max(0, toNumber(m.xp, 0)),
+            xpToNext: 100,
+            funds: Math.max(0, toNumber(m.funds, 100)),
+            boundTo: m.boundTo || '',
+            talents: Array.isArray(m.talents) && m.talents.length
+                ? m.talents.map((t) => ({
+                    id: uid('tal'),
+                    name: t.name || '天赋',
+                    branch: t.branch || '通用',
+                    effect: t.effect || '',
+                    unlocked: Boolean(t.unlocked),
+                    costLevel: Math.max(1, Math.round(toNumber(t.costLevel, 2))),
+                }))
+                : [
+                    { id: uid('tal'), name: '极致流水线降本增效', branch: '量产线', effect: '产量 +20%', unlocked: false, costLevel: 2 },
+                    { id: uid('tal'), name: '精工重甲实验室', branch: '质量线', effect: '穿深与护甲 +15%', unlocked: false, costLevel: 2 },
+                ],
+        });
+    }
+    if (!added.length) throw new Error('AI 返回的军工巨头与现有清单全部重复，未新增');
+    state.mios.push(...added);
+    addHistoryLog(state, `AI 设计并新增了 ${added.length} 个军工巨头（${added.map((x) => x.name).join('、')}）`, 'industry');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return added;
 }

@@ -785,6 +785,49 @@ ${existingTree}
     return { systemPrompt, userPrompt };
 }
 
+export function buildMiosPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+    const existingMios = (state.mios || [])
+        .map((m) => `- ${m.name}（主营：${m.specialty || '综合'}｜Lv.${m.level || 1}）`)
+        .join('\n') || '- 暂无';
+
+    const systemPrompt = `你是《钢铁雄心4》军工复合体与国防企业（MIO）设计师。
+请参考下方“当前已存在的军工巨头”清单与玩家补充设定，为目标国家设计 **5 个不重复** 的新专属军工巨头及各自天赋树 JSON（尽量补足陆战装甲、海军舰艇、航空战机、导弹/航天、电子雷达、轻武器等空白领域）。
+严格返回合法 JSON 对象，不要附加解释文字。
+- 每个巨头设计 4 个天赋节点，体现“量产降本线（如 产量 +20%）”vs“精工质量线（如 穿深与护甲 +15%）”vs“科研协同线（如 科研速度 +8%）”的培养分歧！`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+工业水平：${indLevel}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+【当前已存在的军工巨头（请避免重复并补足空白领域）】
+${existingMios}
+
+严格按以下 JSON 格式返回：
+{
+  "mios": [
+    {
+      "name": "专属军工巨头名称（如 通用汽车 / 洛克希德 / 北方工业 / 三菱重工 / 苏霍伊）",
+      "specialty": "主营领域（如 装甲车辆/战斗机/舰艇/导弹/电子雷达）",
+      "level": 1,
+      "xp": 0,
+      "funds": 100,
+      "talents": [
+        { "name": "极致流水线降本增效", "branch": "量产线", "effect": "产量 +20%", "unlocked": false, "costLevel": 2 },
+        { "name": "规模化总装优化", "branch": "量产线", "effect": "产量 +12%", "unlocked": false, "costLevel": 3 },
+        { "name": "精工重甲实验室", "branch": "质量线", "effect": "穿深与护甲 +15%", "unlocked": false, "costLevel": 2 },
+        { "name": "军民协同科研链", "branch": "科研线", "effect": "科研速度 +8%", "unlocked": false, "costLevel": 3 }
+      ]
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
 /**
  * Resolve custom prompt overrides saved by the player (supports optional placeholders).
  */

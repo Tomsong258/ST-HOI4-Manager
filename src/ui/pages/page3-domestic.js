@@ -4,7 +4,7 @@
  * 6. Active Focus  7. Diplomacy  8. Domestic Issues  9. Cabinet (6)  10. MIO Talent Trees
  */
 
-import { generateCabinetPoolFromAI } from '../../actions.js';
+import { generateCabinetPoolFromAI, generateMiosFromAI } from '../../actions.js';
 import {
     CABINET_ROLES,
     CONSCRIPTION_LAWS,
@@ -515,7 +515,7 @@ export function renderPage3Domestic(container, app) {
                 <div class="hoi4m-inline-group">
                     ${mioLocked
                         ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-unlock-mio">强制解锁军工巨头</button>`
-                        : `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-mio">+ 新增巨头</button>`}
+                        : `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-ai-mio"><i class="fa-solid fa-wand-magic-sparkles"></i> AI 生成军工巨头</button><button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-mio">+ 新增巨头</button>`}
                 </div>
             </div>
             ${mioLocked ? `<p class="hoi4m-muted">${escapeHtml(state.unlocks.mio.reason || '当前国家工业基础薄弱，暂无现代军工巨头体系。')}</p>` : `
@@ -824,6 +824,23 @@ export function renderPage3Domestic(container, app) {
         app.saveState();
         renderPage3Domestic(container, app);
     });
+    container.querySelector('#hoi4m-ai-mio')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 设计中...';
+        try {
+            const added = await generateMiosFromAI(app);
+            showToast(`已新增 ${added.length} 个军工巨头：${added.map((x) => x.name).join('、')}`, 'success', 4800);
+            renderPage3Domestic(container, app);
+        } catch (err) {
+            showToast(`AI 生成军工巨头失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
     container.querySelector('#hoi4m-unlock-mio')?.addEventListener('click', () => {
         state.unlocks.mio.forceUnlocked = true;
         app.saveState();
