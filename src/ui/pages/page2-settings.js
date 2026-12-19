@@ -4,7 +4,7 @@
 
 import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } from '../../actions.js';
 import { DEFCON_LEVELS } from '../../constants.js';
-import { advanceDays } from '../../engine.js';
+import { advanceDays, getDefconFromTension, syncDefconWithTension } from '../../engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
 import {
     buildDecisionsPrompts,
@@ -103,8 +103,16 @@ export function renderPage2Settings(container, app) {
         <div class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-radiation"></i> 当前 AI 推演 DEFCON 戒备模式</h3>
-                <span class="hoi4m-badge" style="background:${currentDefcon.color}">${currentDefcon.code} ${currentDefcon.label}</span>
+                <div class="hoi4m-inline-group">
+                    <span class="hoi4m-muted">全球紧张度：<strong>${Math.round(state.diplomacy?.worldTension ?? 0)}%</strong></span>
+                    <label class="hoi4m-switch">
+                        <input type="checkbox" id="hoi4m-set-autodefcon" ${s.autoDefconByTension !== false ? 'checked' : ''} />
+                        <span>${s.autoDefconByTension !== false ? '自动随紧张度切换（点击档位可切回手动）' : '手动上帝模式'}</span>
+                    </label>
+                    <span class="hoi4m-badge" style="background:${currentDefcon.color}">${currentDefcon.code} ${currentDefcon.label}</span>
+                </div>
             </div>
+            <div class="hoi4m-muted" style="margin-bottom:8px;">自动切换阈值：0–20% → DEFCON 5｜21–40% → DEFCON 4｜41–60% → DEFCON 3｜61–80% → DEFCON 2｜81–100% → DEFCON 1（当前紧张度对应 <strong>DEFCON ${getDefconFromTension(state.diplomacy?.worldTension ?? 0)}</strong>）</div>
             <div class="hoi4m-defcon-grid">
                 ${[5, 4, 3, 2, 1].map((lv) => {
                     const d = DEFCON_LEVELS[lv];
@@ -303,13 +311,31 @@ export function renderPage2Settings(container, app) {
     bindSetting('#hoi4m-set-ctx', (el) => { s.contextMessages = Math.max(0, Number(el.value) || 0); });
     bindSetting('#hoi4m-set-interval', (el) => { s.autoUpdateInterval = Math.max(0, Number(el.value) || 0); });
 
+    container.querySelector('#hoi4m-set-autodefcon')?.addEventListener('change', (e) => {
+        s.autoDefconByTension = e.target.checked;
+        if (s.autoDefconByTension) {
+            const res = syncDefconWithTension(state);
+            showToast(res.changed ? `已开启自动切换：当前紧张度对应 DEFCON ${res.level}` : `已开启自动随紧张度切换（当前 DEFCON ${res.level}）`, 'info');
+        } else {
+            showToast('已切换为手动 DEFCON 模式', 'info');
+        }
+        app.saveState({ immediate: true });
+        app.refreshHeader();
+        renderPage2Settings(container, app);
+    });
+
     container.querySelectorAll('[data-defcon]').forEach((btn) => {
         btn.addEventListener('click', () => {
             s.defconLevel = Number(btn.getAttribute('data-defcon'));
+            if (s.autoDefconByTension) {
+                s.autoDefconByTension = false;
+                showToast(`已切回手动模式并设为 ${DEFCON_LEVELS[s.defconLevel].code} · ${DEFCON_LEVELS[s.defconLevel].label}`, 'info');
+            } else {
+                showToast(`已切换至 ${DEFCON_LEVELS[s.defconLevel].code} · ${DEFCON_LEVELS[s.defconLevel].label}`, 'info');
+            }
             app.saveState({ immediate: true });
             app.refreshHeader();
             renderPage2Settings(container, app);
-            showToast(`已切换至 ${DEFCON_LEVELS[s.defconLevel].code} · ${DEFCON_LEVELS[s.defconLevel].label}`, 'info');
         });
     });
 

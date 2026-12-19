@@ -48,6 +48,7 @@ export function createDefaultState() {
             contextMessages: 10,
             autoUpdateInterval: 5, // 0 表示关闭自动更新
             defconLevel: 5, // 5 ~ 1
+            autoDefconByTension: true, // 是否随全球紧张度自动切换 DEFCON 档位
             turnsSinceUpdate: 0,
             lastUpdatedAt: null,
         },

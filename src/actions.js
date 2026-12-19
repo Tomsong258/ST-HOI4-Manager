@@ -4,7 +4,7 @@
 
 import { callLLM, parseJsonFromLLM } from './api.js';
 import { CABINET_ROLES } from './constants.js';
-import { advanceDays, applySocialRiftChange, recomputeFocusAvailability } from './engine.js';
+import { advanceDays, applySocialRiftChange, recomputeFocusAvailability, syncDefconWithTension } from './engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
     buildDecisionsPrompts,
@@ -427,9 +427,11 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         advSummary.alerts.push(...riftAlerts);
     }
 
-    // DEFCON suggestion (optional)
+    // DEFCON suggestion (optional; respects autoDefconByTension)
     if (parsed.defconSuggestion >= 1 && parsed.defconSuggestion <= 5) {
         state.settings.defconLevel = Math.round(parsed.defconSuggestion);
+    } else {
+        syncDefconWithTension(state);
     }
 
     // Hidden focus tree trigger hint

@@ -176,6 +176,27 @@ export function applySocialRiftChange(state, delta) {
     return notifications;
 }
 
+export function getDefconFromTension(tension) {
+    const t = clamp(toNumber(tension, 0), 0, 100);
+    if (t <= 20) return 5;
+    if (t <= 40) return 4;
+    if (t <= 60) return 3;
+    if (t <= 80) return 2;
+    return 1;
+}
+
+export function syncDefconWithTension(state) {
+    if (!state.settings?.autoDefconByTension) return { changed: false, level: state.settings?.defconLevel || 5 };
+    const prev = Number(state.settings?.defconLevel) || 5;
+    const next = getDefconFromTension(state.diplomacy?.worldTension ?? 0);
+    if (next !== prev) {
+        state.settings.defconLevel = next;
+        addHistoryLog(state, `全球紧张度达到 ${Math.round(state.diplomacy?.worldTension ?? 0)}%，戒备等级自动切换为 DEFCON ${next}。`, next <= 2 ? 'danger' : 'warning');
+        return { changed: true, prev, level: next };
+    }
+    return { changed: false, level: next };
+}
+
 export function applyDecisionEffects(state, dec) {
     const ef = dec?.effects || {};
     const changed = [];
@@ -203,6 +224,8 @@ export function applyDecisionEffects(state, dec) {
         const d = toNumber(ef.tensionDelta, 0);
         state.diplomacy.worldTension = clamp(toNumber(state.diplomacy.worldTension, 25) + d, 0, 100);
         changed.push(`全球紧张度 ${d >= 0 ? '+' : ''}${d}%`);
+        const defRes = syncDefconWithTension(state);
+        if (defRes.changed) changed.push(`自动切换 DEFCON ${defRes.level}`);
     }
     if (ef.breakthroughDelta && state.specialProjects) {
         const d = toNumber(ef.breakthroughDelta, 0);

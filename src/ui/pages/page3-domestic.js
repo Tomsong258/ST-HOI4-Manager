@@ -13,7 +13,7 @@ import {
     TRADE_LAWS,
     TRAINING_LEVELS,
 } from '../../constants.js';
-import { getCurrentFocusNode, getFactoryUsage, getTotalResearchSpeedBonus } from '../../engine.js';
+import { getCurrentFocusNode, getFactoryUsage, getTotalResearchSpeedBonus, syncDefconWithTension } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
 import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
@@ -460,6 +460,10 @@ export function renderPage3Domestic(container, app) {
             if (el.dataset.bool) obj[key] = el.checked;
             else if (el.dataset.num) obj[key] = toNumber(el.value, 0);
             else obj[key] = el.value;
+            if (el.dataset.bind === 'diplomacy.worldTension') {
+                const defRes = syncDefconWithTension(state);
+                if (defRes.changed) showToast(`全球紧张度变化：自动切换为 DEFCON ${defRes.level}`, 'info');
+            }
             app.saveState();
             app.refreshHeader();
             if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind.startsWith('laws.') || el.dataset.bind === 'diplomacy.worldTension') {

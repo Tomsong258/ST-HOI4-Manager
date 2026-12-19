@@ -99,45 +99,36 @@ export function renderPage8Special(container, app) {
             </div>
         </section>
 
-        <!-- 特殊计划项目池 -->
+        <!-- 正在进行中的特殊计划项目（独立分区） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-radiation"></i> 特殊计划项目池</h3>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-spj">+ 新增特殊计划</button>
+                <h3><i class="fa-solid fa-spinner"></i> 正在进行中的特殊计划项目（${sp.projects.filter((p) => p.status === 'active').length}）</h3>
             </div>
             <div class="hoi4m-list">
-                ${sp.projects.map((p, i) => {
-                    const ft = SPECIAL_FACILITY_TYPES.find((x) => x.key === p.facilityType) || SPECIAL_FACILITY_TYPES[0];
-                    const phaseMeta = SPECIAL_PROJECT_PHASES.find((x) => x.key === p.phase) || SPECIAL_PROJECT_PHASES[0];
-                    const pct = Math.min(100, Math.round((toNumber(p.progressDays) / Math.max(1, toNumber(p.totalDays, 240))) * 100));
-                    return `
-                    <div class="hoi4m-subcard" style="border-color:${p.phase === 'prototype' ? 'rgba(217,107,39,0.7)' : p.status === 'completed' ? 'rgba(63,157,95,0.7)' : 'var(--hoi4m-border)'};">
-                        <div class="hoi4m-row-item">
-                            <input class="hoi4m-input hoi4m-w-md" style="font-weight:600;" data-spj="${i}" data-k="name" value="${escapeHtml(p.name)}" />
-                            <select class="hoi4m-select hoi4m-w-sm" data-spj="${i}" data-k="facilityType">
-                                ${SPECIAL_FACILITY_TYPES.map((x) => `<option value="${x.key}" ${p.facilityType === x.key ? 'selected' : ''}>${x.label}</option>`).join('')}
-                            </select>
-                            <span class="hoi4m-badge ${p.phase === 'prototype' ? 'hoi4m-badge-lock' : p.status === 'completed' ? 'hoi4m-badge-ok' : 'hoi4m-badge-accent'}">${phaseMeta.label}</span>
-                            <span class="hoi4m-badge">风险：${escapeHtml(p.riskLevel || '中')}</span>
-                            <span class="hoi4m-badge">需突破点 ${p.breakthroughCost || 0}</span>
-                            <button type="button" class="hoi4m-icon-btn" data-del-spj="${i}">✕</button>
-                        </div>
-                        <div class="hoi4m-row-item">
-                            <input class="hoi4m-input hoi4m-flex-1" data-spj="${i}" data-k="desc" value="${escapeHtml(p.desc || '')}" placeholder="项目构想与说明" />
-                            <input class="hoi4m-input hoi4m-flex-1" data-spj="${i}" data-k="effect" value="${escapeHtml(p.effect || '')}" placeholder="定型后重大效果" />
-                        </div>
-                        <div class="hoi4m-row-item">
-                            <label class="hoi4m-inline-label">进度 <input type="number" class="hoi4m-input hoi4m-w-xs" data-spj="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(p.progressDays || 0))}" /> / <input type="number" class="hoi4m-input hoi4m-w-xs" data-spj="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(p.totalDays)}" /> 天</label>
-                            ${p.status === 'available' ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" data-start-spj="${i}">消耗 ${p.breakthroughCost || 0} 突破点立项</button>` : ''}
-                            ${p.status === 'completed' && !p.deployedToArmaments ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-ok" data-deploy-spj="${i}">列装至页面 3 高级军备</button>` : ''}
-                            ${p.deployedToArmaments ? `<span class="hoi4m-text-ok"><i class="fa-solid fa-check"></i> 已列装高级军备</span>` : ''}
-                        </div>
-                        ${p.prototypeNote ? `<small class="hoi4m-muted">原型试制风险备注（供 AI 推演）：${escapeHtml(p.prototypeNote)}</small>` : ''}
-                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
-                    </div>`;
-                }).join('') || '<p class="hoi4m-muted">暂无特殊计划项目，点击右上“AI 生成特殊计划与科学家”开始！</p>'}
+                ${sp.projects.filter((p) => p.status === 'active').map((p) => renderSpecialProjectCard(p, sp.projects.indexOf(p))).join('') || '<p class="hoi4m-muted">当前没有正在推进的特殊计划，请从下方“备选项目”中消耗突破点立项。</p>'}
             </div>
         </section>
+
+        <!-- 备选特殊计划项目（独立分区） -->
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-layer-group"></i> 备选项目（${sp.projects.filter((p) => p.status === 'available' || !p.status).length}）</h3>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-spj">+ 新增备选项目</button>
+            </div>
+            <div class="hoi4m-list">
+                ${sp.projects.filter((p) => p.status === 'available' || !p.status).map((p) => renderSpecialProjectCard(p, sp.projects.indexOf(p))).join('') || '<p class="hoi4m-muted">暂无备选项目，点击右上“AI 生成特殊计划与科学家”可生成 8 个备用项目。</p>'}
+            </div>
+        </section>
+
+        ${sp.projects.some((p) => p.status === 'completed') ? `
+        <section class="hoi4m-card">
+            <div class="hoi4m-card-head">
+                <h3><i class="fa-solid fa-check-double"></i> 已定型列装项目（${sp.projects.filter((p) => p.status === 'completed').length}）</h3>
+            </div>
+            <div class="hoi4m-list">
+                ${sp.projects.filter((p) => p.status === 'completed').map((p) => renderSpecialProjectCard(p, sp.projects.indexOf(p))).join('')}
+            </div>
+        </section>` : ''}
     `;
 
     container.querySelector('#hoi4m-spj-ai-gen')?.addEventListener('click', async (e) => {
@@ -224,6 +215,22 @@ export function renderPage8Special(container, app) {
         });
     });
 
+    container.querySelectorAll('[data-cancel-spj]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const p = sp.projects[Number(btn.dataset.cancelSpj)];
+            if (!p || p.status !== 'active') return;
+            const refund = Math.max(0, toNumber(p.breakthroughCost, 0));
+            sp.breakthroughPoints = Number((toNumber(sp.breakthroughPoints, 0) + refund).toFixed(1));
+            p.status = 'available';
+            p.phase = 'theory';
+            p.progressDays = 0;
+            addHistoryLog(state, `取消推进特殊计划【${p.name}】，退回备选并返还突破点 ${refund}`, 'special');
+            app.saveState({ immediate: true });
+            showToast(`已退回备选项目，返还突破点 ${refund}`, 'info');
+            renderPage8Special(container, app);
+        });
+    });
+
     container.querySelectorAll('[data-deploy-spj]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const p = sp.projects[Number(btn.dataset.deploySpj)];
@@ -254,4 +261,37 @@ export function renderPage8Special(container, app) {
     container.querySelectorAll('[data-del-sfac]').forEach((b) => b.addEventListener('click', () => { sp.facilities.splice(Number(b.dataset.delSfac), 1); app.saveState(); renderPage8Special(container, app); }));
     container.querySelectorAll('[data-del-sci]').forEach((b) => b.addEventListener('click', () => { sp.scientists.splice(Number(b.dataset.delSci), 1); app.saveState(); renderPage8Special(container, app); }));
     container.querySelectorAll('[data-del-spj]').forEach((b) => b.addEventListener('click', () => { sp.projects.splice(Number(b.dataset.delSpj), 1); app.saveState(); renderPage8Special(container, app); }));
+}
+
+function renderSpecialProjectCard(p, i) {
+    const phaseMeta = SPECIAL_PROJECT_PHASES.find((x) => x.key === p.phase) || SPECIAL_PROJECT_PHASES[0];
+    const pct = Math.min(100, Math.round((toNumber(p.progressDays) / Math.max(1, toNumber(p.totalDays, 240))) * 100));
+    const isAvailable = !p.status || p.status === 'available';
+    return `
+        <div class="hoi4m-subcard" style="border-color:${p.phase === 'prototype' ? 'rgba(217,107,39,0.7)' : p.status === 'completed' ? 'rgba(63,157,95,0.7)' : 'var(--hoi4m-border)'};">
+            <div class="hoi4m-row-item">
+                <input class="hoi4m-input hoi4m-w-md" style="font-weight:600;" data-spj="${i}" data-k="name" value="${escapeHtml(p.name)}" />
+                <select class="hoi4m-select hoi4m-w-sm" data-spj="${i}" data-k="facilityType">
+                    ${SPECIAL_FACILITY_TYPES.map((x) => `<option value="${x.key}" ${p.facilityType === x.key ? 'selected' : ''}>${x.label}</option>`).join('')}
+                </select>
+                <span class="hoi4m-badge ${p.phase === 'prototype' ? 'hoi4m-badge-lock' : p.status === 'completed' ? 'hoi4m-badge-ok' : 'hoi4m-badge-accent'}">${isAvailable ? '备选' : phaseMeta.label}</span>
+                <span class="hoi4m-badge">风险：${escapeHtml(p.riskLevel || '中')}</span>
+                <span class="hoi4m-badge">需突破点 ${p.breakthroughCost || 0}</span>
+                <button type="button" class="hoi4m-icon-btn" data-del-spj="${i}">✕</button>
+            </div>
+            <div class="hoi4m-row-item">
+                <input class="hoi4m-input hoi4m-flex-1" data-spj="${i}" data-k="desc" value="${escapeHtml(p.desc || '')}" placeholder="项目构想与说明" />
+                <input class="hoi4m-input hoi4m-flex-1" data-spj="${i}" data-k="effect" value="${escapeHtml(p.effect || '')}" placeholder="定型后重大效果" />
+            </div>
+            <div class="hoi4m-row-item">
+                <label class="hoi4m-inline-label">工期 <input type="number" class="hoi4m-input hoi4m-w-xs" data-spj="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(p.progressDays || 0))}" /> / <input type="number" class="hoi4m-input hoi4m-w-xs" data-spj="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(p.totalDays)}" /> 天</label>
+                ${isAvailable ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" data-start-spj="${i}">消耗 ${p.breakthroughCost || 0} 突破点立项</button>` : ''}
+                ${p.status === 'active' ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" data-cancel-spj="${i}">退回备选（退突破点）</button>` : ''}
+                ${p.status === 'completed' && !p.deployedToArmaments ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-ok" data-deploy-spj="${i}">列装至页面 3 高级军备</button>` : ''}
+                ${p.deployedToArmaments ? `<span class="hoi4m-text-ok"><i class="fa-solid fa-check"></i> 已列装高级军备</span>` : ''}
+            </div>
+            ${p.prototypeNote ? `<small class="hoi4m-muted">原型试制风险备注（供 AI 推演）：${escapeHtml(p.prototypeNote)}</small>` : ''}
+            ${p.status !== 'available' && p.status ? `<div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>` : ''}
+        </div>
+    `;
 }
