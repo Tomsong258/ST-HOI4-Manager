@@ -148,12 +148,16 @@ export function createDefaultState() {
             completedBuffs: [], // string[]
         },
         space: {
+            agencyName: '',
+            annualBudget: '',
             unlocked: false,
             forceUnlocked: false,
             lockReason: '',
-            rockets: [], // [{ id, name, payloadTons, reusability, thrust, reliability, desc }]
-            probes: [], // [{ id, name, type, massTons, instruments, desc }]
-            missions: [], // [{ id, name, rocketId, probeId, target, goal, totalDays, progressDays, status: 'planned'|'active'|'completed', rewardType: 'research_bonus'|'outpost', rewardValue, rewardNote }]
+            rockets: [], // [{ id, name, fuelType, payloadTons, gtoPayloadTons, reusability, costPerLaunch, reliability, status, desc }]
+            probes: [], // [{ id, name, type, massTons, powerSource, instruments, desc }]
+            facilities: [], // [{ id, name, type, location, capacity, status, effect }]
+            missions: [], // [{ id, name, rocketId, probeId, target, phase, launchSite, crewCount, goal, totalDays, progressDays, status, rewardType, rewardValue, rewardNote }]
+            milestones: [], // string[] keys from SPACE_MILESTONE_DEFS
             outposts: [], // [{ id, name, body, establishedDate, effect }]
             researchBonusPct: 0,
         },

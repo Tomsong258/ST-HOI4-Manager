@@ -6,7 +6,7 @@ import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } fr
 import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays } from '../../engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
-import { buildFocusTreePrompts, buildEquipmentPrompts, buildInitCountryPrompts, buildMegaprojectsPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
+import { buildFocusTreePrompts, buildEquipmentPrompts, buildInitCountryPrompts, buildMegaprojectsPrompts, buildSpaceProgramPrompts, buildTurnUpdatePrompts } from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
 import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
 
@@ -123,6 +123,7 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('hiddenFocus', '隐藏国策树', state.customPrompts)}
                     ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
                     ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
+                    ${renderPromptTab('space', '太空计划', state.customPrompts)}
                 </div>
                 <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
                     <div class="hoi4m-card-head" style="margin-bottom:4px;">
@@ -195,6 +196,7 @@ export function renderPage2Settings(container, app) {
         if (tab === 'hiddenFocus') return buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
         if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
         if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
+        if (tab === 'space') return buildSpaceProgramPrompts({ state });
         return buildInitCountryPrompts({
             countryName: s.countryName || '（未填写国家名）',
             scenarioDate: s.scenarioDate || '2026-01-01',

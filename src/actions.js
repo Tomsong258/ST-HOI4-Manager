@@ -11,6 +11,7 @@ import {
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
+    buildSpaceProgramPrompts,
     buildTurnUpdatePrompts,
     resolvePromptWithOverride,
 } from './prompts.js';
@@ -611,4 +612,95 @@ export async function generateMegaprojectsFromAI(app) {
     addHistoryLog(state, `AI 策划了 ${proposals.length} 个国家级超级工程立项方案`, 'industry');
     saveChatState(state, { immediate: true });
     return proposals;
+}
+
+export async function generateSpaceProgramFromAI(app) {
+    const state = app.state;
+    const defaults = buildSpaceProgramPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.space, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+
+    const sp = state.space;
+    if (parsed.agencyName) sp.agencyName = parsed.agencyName;
+    if (parsed.annualBudget) sp.annualBudget = parsed.annualBudget;
+
+    const rockets = Array.isArray(parsed.rockets)
+        ? parsed.rockets.map((r, i) => ({
+            id: uid('rk'),
+            name: r.name || `运载火箭 ${i + 1}`,
+            fuelType: r.fuelType || '液氧煤油',
+            payloadTons: Math.max(0, toNumber(r.payloadTons, 10)),
+            gtoPayloadTons: Math.max(0, toNumber(r.gtoPayloadTons, 0)),
+            reusability: r.reusability || '一次性',
+            costPerLaunch: r.costPerLaunch || '',
+            reliability: clamp(toNumber(r.reliability, 92), 1, 100),
+            status: r.status || '现役',
+            desc: r.desc || '',
+        }))
+        : [];
+    const probes = Array.isArray(parsed.probes)
+        ? parsed.probes.map((p, i) => ({
+            id: uid('pb'),
+            name: p.name || `探测器 ${i + 1}`,
+            type: p.type || '环绕器',
+            massTons: Math.max(0, toNumber(p.massTons, 2)),
+            powerSource: p.powerSource || '太阳能帆板',
+            instruments: p.instruments || '',
+            desc: p.desc || '',
+        }))
+        : [];
+    const facilities = Array.isArray(parsed.facilities)
+        ? parsed.facilities.map((f, i) => ({
+            id: uid('fac'),
+            name: f.name || `航天设施 ${i + 1}`,
+            type: f.type || '发射场',
+            location: f.location || '',
+            capacity: f.capacity || '',
+            status: f.status || '现役',
+            effect: f.effect || '',
+        }))
+        : [];
+    const missions = Array.isArray(parsed.missions)
+        ? parsed.missions.map((m, i) => ({
+            id: uid('ms'),
+            name: m.name || `发射任务 ${i + 1}`,
+            rocketId: rockets[0]?.id || '',
+            probeId: probes[0]?.id || '',
+            target: m.target || '月球南极',
+            phase: m.phase || '方案论证',
+            launchSite: m.launchSite || facilities.find((f) => f.type === '发射场')?.name || '',
+            crewCount: Math.max(0, Math.round(toNumber(m.crewCount, 0))),
+            goal: m.rewardNote || '',
+            totalDays: Math.max(7, Math.round(toNumber(m.totalDays, 120))),
+            progressDays: Math.max(0, toNumber(m.progressDays, 0)),
+            status: m.status === 'active' ? 'active' : 'planned',
+            rewardType: m.rewardType === 'outpost' ? 'outpost' : 'research_bonus',
+            rewardValue: Math.max(1, toNumber(m.rewardValue, 5)),
+            rewardNote: m.rewardNote || '',
+        }))
+        : [];
+
+    if (rockets.length) sp.rockets = rockets;
+    if (probes.length) sp.probes = probes;
+    if (facilities.length) sp.facilities = facilities;
+    if (missions.length) sp.missions = missions;
+    if (Array.isArray(parsed.milestones)) sp.milestones = parsed.milestones.map(String);
+
+    sp.unlocked = true;
+    addHistoryLog(state, `AI 生成了【${sp.agencyName || state.overview?.countryName}】专属太空计划（火箭 ${rockets.length} / 航天器 ${probes.length} / 设施 ${facilities.length} / 任务 ${missions.length}）`, 'space');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return { rockets, probes, facilities, missions };
 }

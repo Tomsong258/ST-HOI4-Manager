@@ -393,6 +393,81 @@ GDP：${gdp}｜工业水平：${indLevel}｜可用民用工厂总量：${civ}
     return { systemPrompt, userPrompt };
 }
 
+export function buildSpaceProgramPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const gdp = state.economy?.gdp || '未知';
+    const indLevel = state.economy?.industrialLevel || '未知';
+    const defcon = state.settings?.defconLevel || 5;
+
+    const systemPrompt = `你是国家级航天工程总设计师（熟悉 NASA Artemis、CNSA 探月/天宫、SpaceX Starship、ESA、Roscosmos 等真实航天体系）。
+请根据指定国家的剧本时间、国力与工业水平，设计一套贴合现实（或剧本设定）的完整太空计划 JSON，严格返回合法 JSON 对象，不要附加解释文字。
+- 包含：航天机构名称与年度预算、运载火箭(2~3款)、探测器/载人飞船(2~3款)、航天基础设施(发射场/空间站/深空测控网/低轨星座 2~4 项)、当前/规划发射任务(2~3项)、以及已达成的太空里程碑 key。
+- 若该国是航天弱国，请缩减为探空火箭、合作发射卫星或小型遥感卫星计划；若为超级大国，请给出完整的重型可复用火箭、载人登月、火星探测与巨型星座规划。
+- milestones 只能从以下 key 选择：satellite, crewed_orbit, eva, space_station, constellation, lunar_sample, crewed_lunar, lunar_outpost, mars_landing, mars_sample, asteroid, crewed_mars, deep_space。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+GDP：${gdp}｜工业水平：${indLevel}｜DEFCON：${defcon}
+
+请严格按以下 JSON 格式返回：
+{
+  "agencyName": "如 国家航天局 / NASA / ESA",
+  "annualBudget": "如 180 亿美元 / 年",
+  "rockets": [
+    {
+      "name": "火箭型号",
+      "fuelType": "液氧甲烷 / 液氧液氢 / 液氧煤油 / 固体",
+      "payloadTons": 100,
+      "gtoPayloadTons": 35,
+      "reusability": "一次性|一级回收|完全可复用",
+      "costPerLaunch": "如 低 / 中 / 高 或具体金额",
+      "reliability": 94,
+      "status": "现役|试飞验证中|研发中",
+      "desc": "发动机与构型说明"
+    }
+  ],
+  "probes": [
+    {
+      "name": "探测器或飞船名称",
+      "type": "环绕器|着陆/采样返回|巡视车|载人飞船|空间望远镜|通信中继",
+      "massTons": 8,
+      "powerSource": "太阳能帆板 / 同位素核电池 (RTG) / 空间核反应堆",
+      "instruments": "科学载荷与核心仪器",
+      "desc": "任务定位"
+    }
+  ],
+  "facilities": [
+    {
+      "name": "发射场/空间站/测控网/星座名称",
+      "type": "发射场|空间站|测控网|卫星星座",
+      "location": "地理或轨道位置",
+      "capacity": "运力/规模/常驻人数",
+      "status": "现役|扩建中|在建",
+      "effect": "对国家科研/军事/经济的增益"
+    }
+  ],
+  "missions": [
+    {
+      "name": "任务名称",
+      "target": "LEO|月球轨道|月球南极|火星|小行星|木星冰卫|金星",
+      "phase": "方案论证|火箭总装|待发射窗口|发射入轨|巡航探测|长期驻留",
+      "launchSite": "对应发射场名",
+      "crewCount": 0,
+      "totalDays": 180,
+      "progressDays": 20,
+      "status": "active|planned",
+      "rewardType": "research_bonus|outpost",
+      "rewardValue": 6,
+      "rewardNote": "任务成果与战略意义"
+    }
+  ],
+  "milestones": ["satellite", "crewed_orbit"]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
 /**
  * Resolve custom prompt overrides saved by the player (supports optional placeholders).
  */

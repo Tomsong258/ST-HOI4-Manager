@@ -698,3 +698,28 @@
     padding: 10px 14px;
     border-top: 1px solid var(--hoi4m-border);
 }
+
+/* Space Milestones */
+.hoi4m-milestone-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.hoi4m-milestone-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--hoi4m-border);
+    background: var(--hoi4m-bg-input);
+    color: var(--hoi4m-muted);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+}
+.hoi4m-milestone-chip.is-done {
+    border-color: rgba(63, 157, 95, 0.7);
+    background: rgba(63, 157, 95, 0.16);
+    color: #93ebae;
+}

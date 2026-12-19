@@ -49,7 +49,7 @@ export function createShell(app) {
                 <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-hdr-sync" title="将当前国家状态同步至聊天世界书">
                     <i class="fa-solid fa-book"></i> 同步世界书
                 </button>
-                <button type="button" class="hoi4m-icon-btn" id="hoi4m-btn-max" title="最大化/还原"><i class="fa-regular fa-square"></i></button>
+                <button type="button" class="hoi4m-icon-btn" id="hoi4m-btn-max" title="${app.globalSettings.ui?.maximized ? '还原窗口' : '放大/最大化'}"><i class="fa-solid ${app.globalSettings.ui?.maximized ? 'fa-compress' : 'fa-expand'}"></i></button>
                 <button type="button" class="hoi4m-icon-btn" id="hoi4m-btn-close" title="关闭面板">✕</button>
             </div>
         </div>
@@ -125,11 +125,15 @@ export function createShell(app) {
     });
 
     root.querySelector('#hoi4m-btn-close')?.addEventListener('click', () => root.classList.remove('is-open'));
-    root.querySelector('#hoi4m-btn-max')?.addEventListener('click', () => {
+    root.querySelector('#hoi4m-btn-max')?.addEventListener('click', (e) => {
         root.classList.toggle('is-maximized');
-        app.globalSettings.ui.maximized = root.classList.contains('is-maximized');
+        const isMax = root.classList.contains('is-maximized');
+        app.globalSettings.ui.maximized = isMax;
         app.saveGlobal();
-        if (!app.globalSettings.ui.maximized) applySavedRect();
+        const btn = e.currentTarget;
+        btn.title = isMax ? '还原窗口' : '放大/最大化';
+        btn.innerHTML = `<i class="fa-solid ${isMax ? 'fa-compress' : 'fa-expand'}"></i>`;
+        if (!isMax) applySavedRect();
     });
     root.querySelector('#hoi4m-hdr-sync')?.addEventListener('click', async () => {
         try {

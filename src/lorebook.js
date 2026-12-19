@@ -2,7 +2,7 @@
  * ST-HOI4-Manager - SillyTavern Chat Lorebook multi-entry Markdown sync
  */
 
-import { DEFCON_LEVELS, LOREBOOK_ENTRY_KEYS, LOREBOOK_ENTRY_PREFIX } from './constants.js';
+import { DEFCON_LEVELS, LOREBOOK_ENTRY_KEYS, LOREBOOK_ENTRY_PREFIX, SPACE_MILESTONE_DEFS } from './constants.js';
 import { getFactoryUsage, getCurrentFocusNode } from './engine.js';
 import { getSTContext } from './state.js';
 
@@ -67,8 +67,11 @@ function buildLorebookSections(state) {
         .map((n) => n.title)
         .join('、') || '无';
 
+    const msLabels = (state.space?.milestones || [])
+        .map((k) => SPACE_MILESTONE_DEFS.find((d) => d.key === k)?.label || k)
+        .join('、') || '无';
     const spaceMd = state.space?.unlocked || state.space?.forceUnlocked
-        ? `### 运载火箭\n${(state.space.rockets || []).map((r) => `- ${r.name}（运力 ${r.payloadTons || '?'} 吨）`).join('\n') || '- 无'}\n### 发射任务\n${(state.space.missions || []).map((m) => `- ${m.name} → ${m.target}（${m.status === 'completed' ? '已完成' : `${Math.round(m.progressDays || 0)}/${m.totalDays} 天`}）`).join('\n') || '- 无'}\n### 外星前哨站\n${(state.space.outposts || []).map((o) => `- ${o.name}：${o.effect}`).join('\n') || '- 无'}`
+        ? `- 航天机构：${state.space.agencyName || '未命名'}｜年度预算：${state.space.annualBudget || '未知'}｜太空科研加成：+${state.space.researchBonusPct || 0}%\n- 已达成里程碑：${msLabels}\n### 运载火箭\n${(state.space.rockets || []).map((r) => `- ${r.name}（${r.fuelType || ''}｜LEO ${r.payloadTons || '?'}吨${r.gtoPayloadTons ? `/GTO ${r.gtoPayloadTons}吨` : ''}｜${r.reusability || ''}｜${r.status || '现役'}）`).join('\n') || '- 无'}\n### 探测器与飞船\n${(state.space.probes || []).map((p) => `- ${p.name} [${p.type || ''}]（${p.powerSource || ''}｜载荷：${p.instruments || '无'}）`).join('\n') || '- 无'}\n### 发射场、空间站与星座设施\n${(state.space.facilities || []).map((f) => `- ${f.name} [${f.type || ''}]（${f.location || ''}｜${f.capacity || ''}｜${f.status || ''}）：${f.effect || ''}`).join('\n') || '- 无'}\n### 发射任务\n${(state.space.missions || []).map((m) => `- ${m.name} → ${m.target} [${m.phase || ''}]（${m.crewCount > 0 ? `载人${m.crewCount}人｜` : ''}${m.status === 'completed' ? '已完成' : `${Math.round(m.progressDays || 0)}/${m.totalDays} 天`}）`).join('\n') || '- 无'}\n### 外星前哨站\n${(state.space.outposts || []).map((o) => `- ${o.name}：${o.effect}`).join('\n') || '- 无'}`
         : `当前未解锁（${state.space?.lockReason || '工业/科技水平不足'}）`;
 
     const logMd = (state.historyLog || []).slice(0, 10).map((l) => `- [${l.date}] ${l.text}`).join('\n') || '- 暂无';
