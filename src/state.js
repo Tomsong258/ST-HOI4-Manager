@@ -43,6 +43,8 @@ export function createDefaultState() {
         settings: {
             enabled: true, // 系统开关：是否写入/更新当前聊天世界书
             allConstant: true, // 世界书 7 个条目是否全部常驻（默认开，防止主模型遗漏状态）
+            includeCharLorebook: false, // 是否读取当前角色卡/聊天世界书非 [HOI4] 条目并发送给 AI（异世界/架空剧本推荐开启）
+            charLorebookMaxChars: 8000, // 注入角色卡世界书的最大字符数上限
             countryName: '',
             scenarioDate: '2026-01-01',
             extraPrompt: '',

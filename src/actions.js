@@ -13,7 +13,7 @@ import {
     syncDefconWithTension,
     syncUnitTrainingLabel,
 } from './engine.js';
-import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
+import { buildCompactStateSummary, readCharacterLorebookInfo, syncStateToLorebook } from './lorebook.js';
 import {
     buildAcquisitionsPrompts,
     buildCabinetPoolPrompts,
@@ -33,7 +33,9 @@ import {
     buildWarfareBattlePrompts,
     buildWarfareGeneratePrompts,
     buildWorldNewsPrompts,
+    formatWorldLoreBlock,
     resolvePromptWithOverride,
+    withWorldLore,
 } from './prompts.js';
 import { addHistoryLog, createSnapshot, getSTContext, saveChatState } from './state.js';
 import { clamp, toNumber, uid } from './utils/dom.js';
@@ -54,12 +56,36 @@ export function getRecentChatContext(count = 10) {
         .join('\n');
 }
 
+async function getWorldLoreText(state) {
+    if (!state?.settings?.includeCharLorebook) return '';
+    try {
+        const info = await readCharacterLorebookInfo(state);
+        return info?.text || '';
+    } catch {
+        return '';
+    }
+}
+
+function finalizePrompts(defaults, override, vars, worldLoreText) {
+    const withLore = withWorldLore(defaults, worldLoreText);
+    const resolved = resolvePromptWithOverride(withLore, override, {
+        ...vars,
+        WORLD_LORE: formatWorldLoreBlock(worldLoreText),
+    });
+    // Guardrail: if custom override omitted {{WORLD_LORE}} while the lorebook switch is ON, prepend it cleanly
+    if (worldLoreText && override?.userPrompt?.trim() && !override.userPrompt.includes('{{WORLD_LORE}}') && !resolved.userPrompt.includes('当前角色卡 / 异世界设定世界书')) {
+        return withWorldLore(resolved, worldLoreText);
+    }
+    return resolved;
+}
+
 export async function initializeCountryFromAI(app) {
     const state = app.state;
     const countryName = String(state.settings?.countryName || '').trim();
     if (!countryName) throw new Error('请先在设置页填写想扮演的国家名称');
     const scenarioDate = String(state.settings?.scenarioDate || '2026-01-01').trim();
     const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
+    const worldLoreText = await getWorldLoreText(state);
 
     const defaults = buildInitCountryPrompts({
         countryName,
@@ -67,14 +93,15 @@ export async function initializeCountryFromAI(app) {
         defconLevel: state.settings?.defconLevel || 5,
         extraPrompt: state.settings?.extraPrompt || '',
         chatContextText,
+        worldLoreText,
     });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.init, {
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.init, {
         COUNTRY: countryName,
         DATE: scenarioDate,
         DEFCON: state.settings?.defconLevel || 5,
         EXTRA: state.settings?.extraPrompt || '',
         CHAT: chatContextText,
-    });
+    }, worldLoreText);
 
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
@@ -438,19 +465,21 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
     }
 
     const stateSummaryMarkdown = buildCompactStateSummary(state);
+    const worldLoreText = await getWorldLoreText(state);
     const defaults = buildTurnUpdatePrompts({
         stateSummaryMarkdown,
         chatContextText,
         defconLevel: state.settings?.defconLevel || 5,
+        worldLoreText,
     });
     const turnOverride = state.customPrompts?.turn;
-    let { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, turnOverride, {
+    let { systemPrompt, userPrompt } = finalizePrompts(defaults, turnOverride, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
         STATE: stateSummaryMarkdown,
         CHAT: chatContextText,
-    });
+    }, worldLoreText);
     // Guardrail: if a custom turn prompt removed {{STATE}} or {{CHAT}}, always append them so turn 2+ stays grounded
     if (turnOverride?.userPrompt?.trim()) {
         if (!turnOverride.userPrompt.includes('{{STATE}}') && !userPrompt.includes(stateSummaryMarkdown.slice(0, 24))) {
@@ -737,11 +766,12 @@ export async function generateFocusTreeFromAI(app, { hidden = false, reason = ''
     const state = app.state;
     const defaults = buildFocusTreePrompts({ state, hidden, reason });
     const tabKey = hidden ? 'hiddenFocus' : 'focus';
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.[tabKey], {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.[tabKey], {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         REASON: reason || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -816,11 +846,12 @@ export async function generateFocusTreeFromAI(app, { hidden = false, reason = ''
 export async function generateEquipmentFromAI(app, { scope = 'all', category = 'infantry' } = {}) {
     const state = app.state;
     const defaults = buildEquipmentPrompts({ state, scope, category });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.equipment, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.equipment, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         CATEGORY: category,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -867,10 +898,11 @@ export async function generateEquipmentFromAI(app, { scope = 'all', category = '
 export async function generateMegaprojectsFromAI(app) {
     const state = app.state;
     const defaults = buildMegaprojectsPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.megaprojects, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.megaprojects, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -901,11 +933,12 @@ export async function generateMegaprojectsFromAI(app) {
 export async function generateSpaceProgramFromAI(app) {
     const state = app.state;
     const defaults = buildSpaceProgramPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.space, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.space, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -994,11 +1027,12 @@ export async function generateSpaceProgramFromAI(app) {
 export async function generateSpecialProjectsFromAI(app) {
     const state = app.state;
     const defaults = buildSpecialProjectsPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.special, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.special, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1054,10 +1088,11 @@ export async function generateSpecialProjectsFromAI(app) {
 export async function generateDecisionsFromAI(app) {
     const state = app.state;
     const defaults = buildDecisionsPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.decisions, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.decisions, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1096,12 +1131,13 @@ export async function generateWorldNewsFromAI(app) {
     const state = app.state;
     const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
     const defaults = buildWorldNewsPrompts({ state, chatContextText });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.news, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.news, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
         CHAT: chatContextText,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1134,10 +1170,11 @@ export async function generateWorldNewsFromAI(app) {
 export async function generateAcquisitionsFromAI(app) {
     const state = app.state;
     const defaults = buildAcquisitionsPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.acquisitions, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.acquisitions, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1174,10 +1211,11 @@ export async function generateAcquisitionsFromAI(app) {
 export async function generateCabinetPoolFromAI(app) {
     const state = app.state;
     const defaults = buildCabinetPoolPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.cabinetPool, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.cabinetPool, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1266,10 +1304,11 @@ function applyParsedTechTree(state, parsed) {
 export async function generateTechTreeFromAI(app) {
     const state = app.state;
     const defaults = buildTechTreePrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.techtree, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.techtree, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1293,10 +1332,11 @@ export async function generateTechTreeFromAI(app) {
 export async function extendTechTreeFromAI(app) {
     const state = app.state;
     const defaults = buildExtendTechTreePrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.techtreeExtend, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.techtreeExtend, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1361,10 +1401,11 @@ export async function extendTechTreeFromAI(app) {
 export async function generateMiosFromAI(app) {
     const state = app.state;
     const defaults = buildMiosPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.mios, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.mios, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1419,11 +1460,12 @@ export async function generateMiosFromAI(app) {
 export async function generateWarfareTheaterFromAI(app) {
     const state = app.state;
     const defaults = buildWarfareGeneratePrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.warfare, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.warfare, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1567,12 +1609,13 @@ export async function resolveWarfareBattleFromAI(app) {
 
     const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
     const defaults = buildWarfareBattlePrompts({ state, unitSummaries, chatContextText });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.warfareBattle, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.warfareBattle, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         UNITS: unitSummaries,
         CHAT: chatContextText,
-    });
+    }, worldLoreText);
 
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
@@ -1666,10 +1709,11 @@ export async function resolveWarfareBattleFromAI(app) {
 export async function generateCivilianBuildingsFromAI(app) {
     const state = app.state;
     const defaults = buildCivilianBuildingsPrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.civilianBuildings, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.civilianBuildings, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,
@@ -1700,11 +1744,12 @@ export async function generateCivilianBuildingsFromAI(app) {
 export async function generateEspionageFromAI(app) {
     const state = app.state;
     const defaults = buildEspionagePrompts({ state });
-    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.espionage, {
+    const worldLoreText = await getWorldLoreText(state);
+    const { systemPrompt, userPrompt } = finalizePrompts(defaults, state.customPrompts?.espionage, {
         COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
         DATE: state.overview?.date || state.settings?.scenarioDate || '',
         DEFCON: state.settings?.defconLevel || 5,
-    });
+    }, worldLoreText);
     const raw = await callLLM({
         apiConfig: app.globalSettings.api,
         systemPrompt,

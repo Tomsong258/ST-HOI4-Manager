@@ -4,7 +4,23 @@
 
 import { DEFCON_LEVELS } from './constants.js';
 
-export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel, extraPrompt, chatContextText }) {
+export function formatWorldLoreBlock(worldLoreText) {
+    const clean = String(worldLoreText || '').trim();
+    if (!clean) return '';
+    return `【当前角色卡 / 异世界设定世界书（请严格遵循其中地理、历史、种族、魔法/科技法则与势力设定）】\n${clean}`;
+}
+
+export function withWorldLore(prompts, worldLoreText = '') {
+    const block = formatWorldLoreBlock(worldLoreText);
+    if (!block) return prompts;
+    const rule = '\n\n【世界书优先原则】已附带当前角色卡/异世界设定世界书，若与现实地球常识冲突，请一律以世界书中的地理、历史、种族、科技/魔法体系与势力设定为准！';
+    return {
+        systemPrompt: prompts.systemPrompt.includes('世界书优先原则') ? prompts.systemPrompt : `${prompts.systemPrompt}${rule}`,
+        userPrompt: prompts.userPrompt.includes('当前角色卡 / 异世界设定世界书') ? prompts.userPrompt : `${block}\n\n${prompts.userPrompt}`,
+    };
+}
+
+export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel, extraPrompt, chatContextText, worldLoreText = '' }) {
     const defcon = DEFCON_LEVELS[defconLevel] || DEFCON_LEVELS[5];
     const systemPrompt = `你是《钢铁雄心4》风格大战略角色扮演的国家级数据库与情报总参谋。
 你的任务是根据剧本时间与国家真实情况，输出严格合法的 JSON 对象（不要输出 Markdown 解释、不要输出多余文字）。
@@ -206,10 +222,10 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
   }
 }`;
 
-    return { systemPrompt, userPrompt };
+    return withWorldLore({ systemPrompt, userPrompt }, worldLoreText);
 }
 
-export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, defconLevel }) {
+export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, defconLevel, worldLoreText = '' }) {
     const defcon = DEFCON_LEVELS[defconLevel] || DEFCON_LEVELS[5];
     const systemPrompt = `你是大战略角色扮演的“回合结算与状态追踪器”。
 请严格遵循以下规则：
@@ -217,7 +233,7 @@ export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, 
 2. 【增量更新】仅根据【最近聊天记录】中新发生的剧情事实，输出发生变化的状态字段（Delta / 新增 / 移除）；聊天未提及的模块一律填 0、null 或空数组，保持原样。
 3. 【全 14 页分工协作（勿重复结算本地硬公式）】
    - 本地硬公式自动按 daysPassed 结算：日期推进、**每日政治点数自然增长（daysPassed × dailyPP × 稳定度修正）**、页面 5 交战面板整训部队士气/训练恢复、页面 6 国策进度、页面 7 科技树进度与解锁、页面 3 临时科研与情报机构升级、页面 9 工业建造与军工产线产出（自动注入武器库存）及巨头经验、页面 10 太空任务进度、页面 11 实验设施与特殊计划进度、页面 12 决议读条完成效果、页面 13 组织月收益与私人控制力增长。
-   - 由你根据剧情增量更新：页面 2（daysPassed/DEFCON 建议）、页面 3（概览/精神/法令/工厂/GDP/增速/债务/新军备/核武/可用间谍/敌方行动/国内问题）、页面 4（全球紧张度/宗主国/盟友/对手/交战/国际组织/制裁/条约）、页面 5（重大战况可用交战面板专属“AI 推演当前战局”，或简单写入 summary）、页面 6（社会撕裂度/隐藏危机国策触发）、页面 10（突发大量发射或反卫星打击时的在轨卫星变动）、页面 11（突破点奖惩/原型试制事件）、页面 13（剧情导致的私人资金奖惩）、页面 14（世界新闻头版快讯）。
+   - 由你根据剧情增量更新：页面 2（daysPassed/DEFCON 建议）、页面 3（概览/每日PP/精神/法令/工厂/GDP/增速/债务/新军备/核武/可用间谍/敌方行动/国内问题）、页面 4（全球紧张度/宗主国/盟友/对手/交战/国际组织/制裁/条约）、页面 5（重大战况可用交战面板专属“AI 推演当前战局”，或简单写入 summary）、页面 6（社会撕裂度/隐藏危机国策触发）、页面 10（突发大量发射或反卫星打击时的在轨卫星变动）、页面 11（突破点奖惩/原型试制事件）、页面 13（剧情导致的私人资金奖惩）、页面 14（世界新闻头版快讯）。
 4. 【特殊计划原型推演】若状态摘要中有特殊计划处于“原型试制”阶段，请视剧情合理推演试验进展、突破、泄密或事故（写入 specialPrototypeOutcome）。
 5. 【全球头条与剧变触发】若聊天中发生值得载入史册的重大事件，可填写 newsHeadline 生成一条头版新闻（否则填 null）；若发生核打击、政变、重大战争爆发等剧变，可将 triggerHiddenFocus 设为 true 并说明原因（隐藏国策仅作为约 10 个危机补充节点，不会作废已完成国策及其加成）。
 6. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
@@ -310,7 +326,7 @@ ${chatContextText || '（暂无新消息）'}
 注：militaryPatch.advancedWeaponsAdd 元素格式 { "name": "武器名", "desc": "战略作用" }；diplomacyPatch.addOrganizations 元素 { "name": "组织名", "role": "成员/常任", "note": "" }；addSanctions 元素 { "direction": "imposed|received", "target": "对象国", "content": "内容" }；addTreaties 元素 { "name": "条约名", "partners": "缔约国", "note": "" }。
 注：specialPrototypeOutcome 仅在存在原型试制特殊计划且产生进展/事故时填 { "projectName": "项目名", "outcome": "试验/事故/泄密结果简述" }，否则填 null。`;
 
-    return { systemPrompt, userPrompt };
+    return withWorldLore({ systemPrompt, userPrompt }, worldLoreText);
 }
 
 export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
@@ -1245,11 +1261,18 @@ export function buildEspionagePrompts({ state }) {
     const allies = (state.diplomacy?.allies || []).map((x) => x.name).filter(Boolean);
     const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).filter(Boolean);
     const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).filter(Boolean);
+    const esp = state.espionage || {};
+    const existingOps = (esp.operations || [])
+        .map((o) => `  - [${o.status === 'completed' ? '已完成' : '执行中'}] 目标:${o.target}(难度Lv.${o.targetLevel ?? 3})｜类型:${o.type}${o.note ? `｜${o.note}` : ''}`)
+        .join('\n') || '  - 暂无';
+    const existingForeign = (esp.foreignAgencies || [])
+        .map((fa) => `  - ${fa.country}[${fa.relation || '在场'}]：${fa.agencyName || '未命名'}（Lv.${fa.level ?? 3}）${fa.note ? `｜${fa.note}` : ''}`)
+        .join('\n') || '  - 暂无';
 
     const systemPrompt = `你是大战略全球情报与秘密战体系总设计官。
-请根据当前国家、剧本时代、DEFCON 态势与在场外交国家，设计：
-1. **本国情报机构完整设定（self）**：贴合真实历史或剧本时代的名称、等级（1~5）、可用间谍数（建议 1 级=1，5 级=5+）、当前工作重心、以及敌对势力对本国的渗透/认知战威胁描述。
-2. **当前所有在场国家的情报机构与等级（foreignAgencies）**：为每一个在场国家（宗主国、盟友国、竞争对手、交战国）生成其真实或拟真的情报机构名称、等级（1~5）与特征备注，供玩家在页面 3 发起间谍行动时精确对抗计算成功率！
+请根据当前国家、剧本时代、DEFCON 态势、**玩家已填写的本国情报现状**与在场外交国家，完善并设计：
+1. **本国情报机构完整设定（self）**：**若玩家下方已经填写了本国机构名、等级、可用间谍数、工作重心或敌国行动现状，请严格保留并在此基础上润色补充，绝不要擅自推翻或清零！** 空白项则按真实历史或剧本时代补齐（1 级=1 间谍，5 级=5+ 间谍）。
+2. **当前所有在场国家的情报机构与等级（foreignAgencies）**：为每一个在场国家（宗主国、盟友国、竞争对手、交战国）生成或保留其真实/拟真的情报机构名称、等级（1~5）与特征备注，供玩家在页面 3 发起间谍行动时精确对抗计算成功率！已有机构请勿重复或无故降级。
 严格返回合法 JSON 对象，不要附加解释文字。
 - 等级标准：1=初创草台班子（基础35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
 - 提示：在本国境内执行的行动（如保护政要、镇压抵抗、提高某种意识形态支持率）难度由系统默认按 Lv.1 计算。`;
@@ -1257,7 +1280,19 @@ export function buildEspionagePrompts({ state }) {
     const userPrompt = `目标国家（本国）：${country}
 剧本时间：${date}｜DEFCON：${defcon}
 ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
-【在场国家清单（请逐一生成其情报机构与等级）】
+【本国当前已填写的情报机构与行动现状（请尊重并沿用玩家已有设定）】
+- 机构名称：${esp.agencyName || '（未填写）'}
+- 机构等级：Lv.${esp.agencyLevel || 1}
+- 可用间谍数：${esp.availableSpies ?? 1}
+- 工作重心：${esp.focus || '（未填写）'}
+- 敌国对本国渗透/行动现状：${esp.enemyActions || '（未填写）'}
+- 当前正在进行/已有的间谍行动：
+${existingOps}
+
+【当前已存在的在场国家情报机构（请保留并补全缺失国家）】
+${existingForeign}
+
+【在场国家清单（请逐一覆盖其情报机构与等级）】
 - 宗主国：${overlords.join('、') || '暂无'}
 - 盟友国：${allies.join('、') || '暂无'}
 - 竞争对手：${rivals.join('、') || '暂无（如无明确对手，可按剧本补充 2~3 个主要地缘相关国）'}

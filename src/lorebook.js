@@ -399,3 +399,103 @@ export async function syncStateToLorebook(state) {
         prefix: LOREBOOK_ENTRY_PREFIX,
     };
 }
+
+/**
+ * Reads non-[HOI4] entries from the active character card's lorebook (and chat lorebook, if bound)
+ * so AI generation prompts can accurately follow fantasy, sci-fi, or alternate-history worldbuilding.
+ */
+export async function readCharacterLorebookInfo(state) {
+    const ctx = getSTContext();
+    if (!ctx) {
+        return { bookNames: [], entryCount: 0, charCount: 0, truncated: false, text: '' };
+    }
+
+    const bookSet = new Set();
+    // 1. Character card bound worldbook (canonical SillyTavern field)
+    const ch = (ctx.characters && ctx.characterId !== undefined) ? ctx.characters[ctx.characterId] : null;
+    const charBook = ch?.data?.extensions?.world || ch?.world;
+    if (charBook && typeof charBook === 'string' && charBook.trim()) {
+        bookSet.add(charBook.trim());
+    }
+    // 2. Active chat bound worldbook (excluding our own [HOI4] entries below)
+    const meta = ctx.chatMetadata || ctx.chat_metadata;
+    if (meta?.world_info && typeof meta.world_info === 'string' && meta.world_info.trim()) {
+        bookSet.add(meta.world_info.trim());
+    }
+
+    const bookNames = [...bookSet];
+    if (!bookNames.length) {
+        return { bookNames: [], entryCount: 0, charCount: 0, truncated: false, text: '' };
+    }
+
+    const wi = await resolveWorldInfoModule();
+    const collected = [];
+
+    for (const name of bookNames) {
+        let data = null;
+        try {
+            data = wi.loadWorldInfo
+                ? await wi.loadWorldInfo(name)
+                : await httpLoadWorldInfo(name, wi.ctx);
+        } catch {
+            continue;
+        }
+        const entries = data?.entries;
+        if (!entries || typeof entries !== 'object') continue;
+
+        for (const raw of Object.values(entries)) {
+            if (!raw || raw.disable) continue;
+            const comment = String(raw.comment || '').trim();
+            // Skip our own auto-synced [HOI4] entries to prevent duplication/echoing
+            if (comment.startsWith(LOREBOOK_ENTRY_PREFIX)) continue;
+            const content = String(raw.content || '').trim();
+            if (!content) continue;
+            const keyLabel = Array.isArray(raw.key) && raw.key.length ? raw.key.slice(0, 4).join('/') : '';
+            const title = comment || keyLabel || '设定条目';
+            collected.push({
+                bookName: name,
+                title,
+                content,
+                constant: Boolean(raw.constant),
+                order: Number.isFinite(Number(raw.order)) ? Number(raw.order) : 100,
+            });
+        }
+    }
+
+    // Prioritize constant entries, then lower order numbers
+    collected.sort((a, b) => (b.constant ? 1 : 0) - (a.constant ? 1 : 0) || a.order - b.order);
+
+    const maxChars = Math.min(32000, Math.max(1000, Number(state?.settings?.charLorebookMaxChars) || 8000));
+    let out = '';
+    let includedCount = 0;
+    let truncated = false;
+
+    for (const item of collected) {
+        const block = `### [${item.bookName}] ${item.title}\n${item.content}\n`;
+        if (out.length + block.length > maxChars) {
+            const remain = maxChars - out.length;
+            if (remain > 120) {
+                out += block.slice(0, remain);
+                includedCount++;
+            }
+            truncated = true;
+            break;
+        }
+        out += block + '\n';
+        includedCount++;
+    }
+
+    const totalChars = collected.reduce((sum, x) => sum + x.content.length, 0);
+    if (truncated) {
+        out += `\n（注：世界书原文共 ${collected.length} 条 / ${totalChars} 字，已按上限 ${maxChars} 字截断，保留前 ${includedCount} 条核心设定）`;
+    }
+
+    return {
+        bookNames,
+        entryCount: collected.length,
+        includedCount,
+        charCount: totalChars,
+        truncated,
+        text: out.trim(),
+    };
+}

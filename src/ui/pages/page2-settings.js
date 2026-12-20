@@ -5,7 +5,7 @@
 import { getRecentChatContext, initializeCountryFromAI, runTurnUpdateFromAI } from '../../actions.js';
 import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays, getDefconFromTension, syncDefconWithTension } from '../../engine.js';
-import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
+import { buildCompactStateSummary, readCharacterLorebookInfo, syncStateToLorebook } from '../../lorebook.js';
 import {
     buildCabinetPoolPrompts,
     buildCivilianBuildingsPrompts,
@@ -24,6 +24,7 @@ import {
     buildWarfareBattlePrompts,
     buildWarfareGeneratePrompts,
     buildWorldNewsPrompts,
+    withWorldLore,
 } from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
 import { escapeHtml, showModal, showToast } from '../../utils/dom.js';
@@ -72,6 +73,24 @@ export function renderPage2Settings(container, app) {
                         <input type="checkbox" id="hoi4m-set-allconst" ${s.allConstant !== false ? 'checked' : ''} />
                         <span>${s.allConstant !== false ? '全部 7 条常驻（推荐：每轮推演必参考全部已填数据）' : '按关键词触发（省 Token：总览/国策/DEFCON 常驻，其余按词触发）'}</span>
                     </label>
+                </div>
+
+                <div class="hoi4m-field hoi4m-span-2">
+                    <label>读取当前角色卡世界书（异世界 / 架空 / 奇幻 / 科幻剧本专用）</label>
+                    <div class="hoi4m-inline-group" style="flex-wrap:wrap;gap:10px;align-items:center;">
+                        <label class="hoi4m-switch" style="flex:1;min-width:260px;">
+                            <input type="checkbox" id="hoi4m-set-charlore" ${s.includeCharLorebook ? 'checked' : ''} />
+                            <span>${s.includeCharLorebook ? '已开启：调用 AI 时自动注入角色卡/聊天绑定的非 [HOI4] 世界书条目' : '已关闭：按现实地球/剧本上下文推演（异世界剧本建议开启）'}</span>
+                        </label>
+                        <div class="hoi4m-inline-group" style="gap:6px;align-items:center;">
+                            <span class="hoi4m-muted" style="font-size:12px;">字符上限</span>
+                            <input type="number" class="hoi4m-input" id="hoi4m-set-charlore-max" min="1000" max="32000" step="500" style="width:96px;" value="${escapeHtml(s.charLorebookMaxChars ?? 8000)}" />
+                        </div>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-btn-preview-charlore">
+                            <i class="fa-solid fa-magnifying-glass"></i> 检测并预览角色卡世界书
+                        </button>
+                    </div>
+                    <small class="hoi4m-muted">自动跳过本插件写入的 <code>[HOI4]</code> 条目与已禁用条目；优先级：常驻条目 → order 越小越优先。开启后会同步注入全部 18 个 AI 生成与推演提示词。</small>
                 </div>
 
                 <div class="hoi4m-field">
@@ -178,7 +197,7 @@ export function renderPage2Settings(container, app) {
                         </div>
                     </div>
                     <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-prompt-sys" rows="8"></textarea>
-                    <div class="hoi4m-muted" style="margin:8px 0 4px;"><strong>User Prompt：</strong>（保存自定义后，若保留 <code>{{COUNTRY}}</code>、<code>{{DATE}}</code>、<code>{{DEFCON}}</code>、<code>{{STATE}}</code>、<code>{{CHAT}}</code> 占位符会在调用时自动替换；直接改成纯文本也会原样发送）</div>
+                    <div class="hoi4m-muted" style="margin:8px 0 4px;"><strong>User Prompt：</strong>（保存自定义后，若保留 <code>{{COUNTRY}}</code>、<code>{{DATE}}</code>、<code>{{DEFCON}}</code>、<code>{{STATE}}</code>、<code>{{CHAT}}</code>、<code>{{WORLD_LORE}}</code> 占位符会在调用时自动替换；开启“读取角色卡世界书”但未写 <code>{{WORLD_LORE}}</code> 时也会自动前置注入）</div>
                     <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-prompt-user" rows="12"></textarea>
                 </div>
             </details>
@@ -254,23 +273,53 @@ export function renderPage2Settings(container, app) {
         });
     };
 
+    let cachedCharLoreText = '';
+    const loadCharLoreCache = async () => {
+        if (!s.includeCharLorebook) {
+            cachedCharLoreText = '';
+            return null;
+        }
+        try {
+            const info = await readCharacterLorebookInfo(state);
+            cachedCharLoreText = info.text || '';
+            return info;
+        } catch {
+            cachedCharLoreText = '';
+            return null;
+        }
+    };
+
     const refreshPromptPreview = () => {
         if (!state.customPrompts) state.customPrompts = {};
         const override = state.customPrompts[activePromptTab];
         const hasOverride = Boolean(override && (override.systemPrompt?.trim() || override.userPrompt?.trim()));
-        const built = buildDefaultForTab(activePromptTab);
+        const rawBuilt = buildDefaultForTab(activePromptTab);
+        const built = s.includeCharLorebook && cachedCharLoreText
+            ? withWorldLore(rawBuilt, cachedCharLoreText)
+            : rawBuilt;
         const sysEl = container.querySelector('#hoi4m-prompt-sys');
         const userEl = container.querySelector('#hoi4m-prompt-user');
         const badgeEl = container.querySelector('#hoi4m-prompt-override-badge');
         if (sysEl) sysEl.value = hasOverride ? (override.systemPrompt ?? built.systemPrompt) : built.systemPrompt;
         if (userEl) userEl.value = hasOverride ? (override.userPrompt ?? built.userPrompt) : built.userPrompt;
         if (badgeEl) {
-            badgeEl.innerHTML = hasOverride
+            const baseBadge = hasOverride
                 ? '<span class="hoi4m-badge hoi4m-badge-accent">已使用自定义提示词</span>'
                 : '<span class="hoi4m-badge">当前为默认动态模板</span>';
+            const loreBadge = s.includeCharLorebook
+                ? (cachedCharLoreText
+                    ? ' <span class="hoi4m-badge hoi4m-badge-accent">已注入角色卡世界书</span>'
+                    : ' <span class="hoi4m-badge">世界书开关已开（未检测到条目或加载中）</span>')
+                : '';
+            badgeEl.innerHTML = baseBadge + loreBadge;
         }
     };
     refreshPromptPreview();
+    if (s.includeCharLorebook) {
+        loadCharLoreCache().then(() => {
+            if (container.isConnected) refreshPromptPreview();
+        });
+    }
 
     container.querySelectorAll('[data-prompt-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -331,6 +380,68 @@ export function renderPage2Settings(container, app) {
         el.nextElementSibling.textContent = s.allConstant
             ? '全部 7 条常驻（推荐：每轮推演必参考全部已填数据）'
             : '按关键词触发（省 Token：总览/国策/DEFCON 常驻，其余按词触发）';
+    });
+    container.querySelector('#hoi4m-set-charlore')?.addEventListener('change', async (e) => {
+        s.includeCharLorebook = e.target.checked;
+        e.target.nextElementSibling.textContent = s.includeCharLorebook
+            ? '已开启：调用 AI 时自动注入角色卡/聊天绑定的非 [HOI4] 世界书条目'
+            : '已关闭：按现实地球/剧本上下文推演（异世界剧本建议开启）';
+        app.saveState({ immediate: true });
+        await loadCharLoreCache();
+        if (container.isConnected) refreshPromptPreview();
+        if (s.includeCharLorebook) {
+            showToast(cachedCharLoreText ? '已开启角色卡世界书注入并加载条目' : '已开启，但当前角色卡/聊天暂未检测到非 [HOI4] 世界书条目', cachedCharLoreText ? 'success' : 'warning');
+        } else {
+            showToast('已关闭角色卡世界书注入', 'info');
+        }
+    });
+    container.querySelector('#hoi4m-set-charlore-max')?.addEventListener('change', async (e) => {
+        const clamped = Math.min(32000, Math.max(1000, Math.round(Number(e.target.value) || 8000)));
+        s.charLorebookMaxChars = clamped;
+        e.target.value = clamped;
+        app.saveState();
+        if (s.includeCharLorebook) {
+            await loadCharLoreCache();
+            if (container.isConnected) refreshPromptPreview();
+        }
+    });
+    container.querySelector('#hoi4m-btn-preview-charlore')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 读取中...';
+        try {
+            const info = await readCharacterLorebookInfo(state);
+            if (!info.bookNames.length) {
+                showToast('当前角色卡和聊天未绑定任何世界书', 'warning');
+                return;
+            }
+            if (!info.entryCount || !info.text) {
+                showToast(`已检测到世界书「${info.bookNames.join('、')}」，但没有可用的非 [HOI4] 已启用条目`, 'warning');
+                return;
+            }
+            if (s.includeCharLorebook) {
+                cachedCharLoreText = info.text;
+                if (container.isConnected) refreshPromptPreview();
+            }
+            await showModal({
+                title: `角色卡世界书预览（${info.bookNames.join('、')}）`,
+                bodyHtml: `
+                    <p class="hoi4m-muted" style="margin-bottom:8px;">
+                        检测到世界书：<strong>${escapeHtml(info.bookNames.join('、'))}</strong>｜
+                        共 <strong>${info.entryCount}</strong> 条可用设定，本次注入 <strong>${info.includedCount ?? info.entryCount}</strong> 条，
+                        约 <strong>${info.charCount}</strong> 字${info.truncated ? '（<span style="color:#f59e0b;">已按上限截断</span>）' : ''}。
+                    </p>
+                    <pre style="max-height:55vh;overflow:auto;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,0.28);padding:10px;border-radius:6px;font-size:12px;line-height:1.5;border:1px solid rgba(255,255,255,0.12);">${escapeHtml(info.text)}</pre>
+                `,
+                buttons: [{ label: '关闭', value: true, variant: 'secondary' }],
+            });
+        } catch (err) {
+            showToast(`读取角色卡世界书失败：${err.message}`, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
     });
     bindSetting('#hoi4m-set-ctx', (el) => { s.contextMessages = Math.max(0, Number(el.value) || 0); });
     bindSetting('#hoi4m-set-interval', (el) => { s.autoUpdateInterval = Math.max(0, Number(el.value) || 0); });
