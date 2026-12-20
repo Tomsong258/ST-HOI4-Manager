@@ -7,10 +7,10 @@ import { DEFCON_LEVELS } from '../../constants.js';
 import { advanceDays, getDefconFromTension, syncDefconWithTension } from '../../engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
 import {
-    buildAcquisitionsPrompts,
     buildCabinetPoolPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
+    buildExtendTechTreePrompts,
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
@@ -143,14 +143,14 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('turn', '回合结算', state.customPrompts)}
                     ${renderPromptTab('focus', '主国策树', state.customPrompts)}
                     ${renderPromptTab('hiddenFocus', '隐藏国策树', state.customPrompts)}
-                    ${renderPromptTab('techtree', '科技树', state.customPrompts)}
+                    ${renderPromptTab('techtree', '科技树生成', state.customPrompts)}
+                    ${renderPromptTab('techtreeExtend', '科技树拓展', state.customPrompts)}
                     ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
                     ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
                     ${renderPromptTab('space', '太空计划', state.customPrompts)}
                     ${renderPromptTab('special', '特殊计划', state.customPrompts)}
                     ${renderPromptTab('decisions', '国家决议', state.customPrompts)}
                     ${renderPromptTab('news', '世界新闻', state.customPrompts)}
-                    ${renderPromptTab('acquisitions', '组织收购', state.customPrompts)}
                     ${renderPromptTab('cabinetPool', '内阁备选', state.customPrompts)}
                     ${renderPromptTab('mios', '军工巨头', state.customPrompts)}
                 </div>
@@ -224,13 +224,13 @@ export function renderPage2Settings(container, app) {
         if (tab === 'focus') return buildFocusTreePrompts({ state, hidden: false });
         if (tab === 'hiddenFocus') return buildFocusTreePrompts({ state, hidden: true, reason: state.focusTree?.hiddenTreeReason || '（示例：遭遇核打击或政变）' });
         if (tab === 'techtree') return buildTechTreePrompts({ state });
+        if (tab === 'techtreeExtend') return buildExtendTechTreePrompts({ state });
         if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
         if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
         if (tab === 'space') return buildSpaceProgramPrompts({ state });
         if (tab === 'special') return buildSpecialProjectsPrompts({ state });
         if (tab === 'decisions') return buildDecisionsPrompts({ state });
         if (tab === 'news') return buildWorldNewsPrompts({ state, chatContextText });
-        if (tab === 'acquisitions') return buildAcquisitionsPrompts({ state });
         if (tab === 'cabinetPool') return buildCabinetPoolPrompts({ state });
         if (tab === 'mios') return buildMiosPrompts({ state });
         return buildInitCountryPrompts({

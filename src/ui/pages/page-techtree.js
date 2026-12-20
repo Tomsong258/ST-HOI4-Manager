@@ -12,9 +12,9 @@
  * Advanced nodes can unlock new Special Projects on the Special Projects page!
  */
 
-import { generateTechTreeFromAI } from '../../actions.js';
+import { extendTechTreeFromAI, generateTechTreeFromAI } from '../../actions.js';
 import { advanceDays, completeTechNode, getEffectiveTotalResearchSlots, getSpecialFacilityBonuses, getTotalResearchSpeedBonus, recomputeTechAvailability } from '../../engine.js';
-import { TECH_BRANCHES, createDefaultTechTree } from '../../tech-tree-data.js';
+import { createDefaultTechTree, getTechBranches } from '../../tech-tree-data.js';
 import { escapeHtml, showModal, showToast, toNumber, uid } from '../../utils/dom.js';
 
 let activeBranch = 'all';
@@ -37,19 +37,21 @@ export function renderPageTechTree(container, app) {
     recomputeTechAvailability(state);
 
     const nodes = state.techTree.nodes;
+    const branches = getTechBranches(state);
+    const maxTier = nodes.reduce((mx, n) => Math.max(mx, toNumber(n.tier, 0)), 0) || 5;
     const facBonus = getSpecialFacilityBonuses(state);
     const totalSlots = getEffectiveTotalResearchSlots(state);
     const usedSlots = (state.research?.active || []).length + nodes.filter((n) => n.status === 'active').length;
     const speedBonus = getTotalResearchSpeedBonus(state);
     const doneCount = nodes.filter((n) => n.status === 'completed').length;
     const visibleBranches = activeBranch === 'all'
-        ? TECH_BRANCHES
-        : TECH_BRANCHES.filter((b) => b.key === activeBranch);
+        ? branches
+        : branches.filter((b) => b.key === activeBranch);
 
     container.innerHTML = `
         <div class="hoi4m-page-head hoi4m-flex-between">
             <div>
-                <h2><i class="fa-solid fa-microchip"></i> 科技树面板（10 大线性分支）</h2>
+                <h2><i class="fa-solid fa-microchip"></i> 科技树面板（${branches.length} 分支 · 最高第${maxTier}代）</h2>
                 <p class="hoi4m-muted">联动页面 3 科研槽与军工巨头、<strong>装备设计</strong>（解锁部件参考）、<strong>太空计划</strong>（运力/科研加成）与<strong>特殊计划</strong>（前沿科技自动解锁先进特殊计划备选）。</p>
             </div>
             <div class="hoi4m-inline-group">
@@ -58,16 +60,19 @@ export function renderPageTechTree(container, app) {
                 <span class="hoi4m-badge">已解锁 ${doneCount}/${nodes.length}</span>
                 <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-adv="15">+15 天</button>
                 <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-tech-adv="30">+30 天</button>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-tech-ai-gen">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 定制科技树
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-tech-ai-extend">
+                    <i class="fa-solid fa-forward-fast"></i> AI 拓展科技树（第${maxTier + 1}~${maxTier + 5}代）
+                </button>
+                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-tech-ai-gen">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI 重建时代科技树（10×5）
                 </button>
                 <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-tech-reset-def">恢复默认树</button>
             </div>
         </div>
 
         <div class="hoi4m-tabs">
-            <button type="button" class="hoi4m-tab ${activeBranch === 'all' ? 'is-active' : ''}" data-tech-br="all">全部分支 (10)</button>
-            ${TECH_BRANCHES.map((b) => {
+            <button type="button" class="hoi4m-tab ${activeBranch === 'all' ? 'is-active' : ''}" data-tech-br="all">全部分支 (${branches.length})</button>
+            ${branches.map((b) => {
                 const brNodes = nodes.filter((n) => n.branch === b.key);
                 const brDone = brNodes.filter((n) => n.status === 'completed').length;
                 return `
@@ -308,14 +313,41 @@ export function renderPageTechTree(container, app) {
         });
     });
 
-    container.querySelector('#hoi4m-tech-ai-gen')?.addEventListener('click', async (e) => {
+    container.querySelector('#hoi4m-tech-ai-extend')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         const old = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 生成中...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 拓展中...';
+        try {
+            const res = await extendTechTreeFromAI(app);
+            showToast(`已拓展新增 ${res.added.length} 个节点（延伸至第 ${res.maxTier} 代）！`, 'success', 4800);
+            renderPageTechTree(container, app);
+        } catch (err) {
+            showToast(`拓展科技树失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-tech-ai-gen')?.addEventListener('click', async (e) => {
+        const ok = await showModal({
+            title: 'AI 重建时代科技树（10 类 × 5 代）',
+            bodyHtml: '<p>将根据当前剧本时代重新设计 10 个科技分支各 5 代节点（会覆盖当前科技树）。只想往后延伸请点 <strong>「AI 拓展科技树」</strong>。</p>',
+            buttons: [
+                { label: '取消', value: false, variant: 'secondary' },
+                { label: '确认重建', value: true, variant: 'danger' },
+            ],
+        });
+        if (!ok) return;
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 重建中...';
         try {
             const created = await generateTechTreeFromAI(app);
-            showToast(`AI 已定制生成 ${created.length} 个科技节点！`, 'success');
+            activeBranch = 'all';
+            showToast(`AI 已按时代重建科技树（${created.length} 个节点）！`, 'success');
             renderPageTechTree(container, app);
         } catch (err) {
             showToast(`生成科技树失败：${err.message}`, 'error', 5000);
@@ -335,7 +367,9 @@ export function renderPageTechTree(container, app) {
             ],
         });
         if (!ok) return;
+        state.techTree.branches = null;
         state.techTree.nodes = createDefaultTechTree();
+        activeBranch = 'all';
         app.saveState({ immediate: true });
         renderPageTechTree(container, app);
     });

@@ -9,6 +9,7 @@
 
 import { generateAcquisitionsFromAI } from '../../actions.js';
 import { ORGANIZATION_TYPES, ORG_ORIGINS } from '../../constants.js';
+import { buildAcquisitionsPrompts } from '../../prompts.js';
 import { addHistoryLog } from '../../state.js';
 import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
 
@@ -41,7 +42,7 @@ export function renderPage11Acquisitions(container, app) {
         <div class="hoi4m-page-head hoi4m-flex-between">
             <div>
                 <h2><i class="fa-solid fa-briefcase"></i> 组织收购与资本掌控</h2>
-                <p class="hoi4m-muted">可优先收购<strong>本国/盟友国</strong>资产（宗主国与竞争国资产锁定）。<strong>PP 收购</strong>归国家管辖；<strong>现金收购</strong>归玩家本人私人掌控，初期信任度低（35%），随时间推移逐渐升至 100%。</p>
+                <p class="hoi4m-muted">可收购<strong>本国/盟友(合作)国</strong>资产（竞争/交战/宗主国资产可通过下拉手动切换国家性质后解锁收购）。<strong>PP 收购</strong>归国家管辖；<strong>现金收购</strong>归私人掌控，控制力从 35% 随时间升至 100%。</p>
             </div>
             <div class="hoi4m-inline-group">
                 <span class="hoi4m-badge hoi4m-badge-accent">PP：${Math.round(pp)}</span>
@@ -90,6 +91,26 @@ export function renderPage11Acquisitions(container, app) {
             </div>
         </section>
 
+        <!-- 组织收购提示词编辑器（搬迁至本页，随时可改） -->
+        <section class="hoi4m-card">
+            <details class="hoi4m-details">
+                <summary><i class="fa-solid fa-code"></i> 查看 / 自定义生成机构的提示词 ${state.customPrompts?.acquisitions ? '<span class="hoi4m-badge hoi4m-badge-accent">已自定义</span>' : ''}</summary>
+                <div style="margin-top:8px;">
+                    <div class="hoi4m-card-head" style="margin-bottom:4px;">
+                        <span class="hoi4m-muted"><strong>System Prompt：</strong>（默认会读取当前本国、盟友、竞争国、交战国及玩家补充设定，生成约 50 家机构）</span>
+                        <div class="hoi4m-inline-group">
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-acq-save-prompt"><i class="fa-solid fa-floppy-disk"></i> 保存自定义</button>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-acq-reset-prompt"><i class="fa-solid fa-rotate-left"></i> 恢复默认</button>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-acq-copy-prompt"><i class="fa-regular fa-copy"></i> 复制</button>
+                        </div>
+                    </div>
+                    <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-acq-prompt-sys" rows="7"></textarea>
+                    <div class="hoi4m-muted" style="margin:6px 0 4px;"><strong>User Prompt：</strong>（支持占位符 <code>{{COUNTRY}}</code>、<code>{{DATE}}</code>）</div>
+                    <textarea class="hoi4m-textarea hoi4m-prompt-editor" id="hoi4m-acq-prompt-user" rows="10"></textarea>
+                </div>
+            </details>
+        </section>
+
         <!-- 已控股组织（独立分区） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
@@ -122,6 +143,7 @@ export function renderPage11Acquisitions(container, app) {
                             <label class="hoi4m-inline-label">月收益 <input type="number" step="0.5" class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="monthlyCashIncome" data-num="1" value="${escapeHtml(o.monthlyCashIncome ?? Number(((o.dailyCashIncome || 0) * 30).toFixed(1)))}" /> ${escapeHtml(cur)}/月</label>
                             ${!isState ? `<label class="hoi4m-inline-label">控制力 <input type="number" min="0" max="100" class="hoi4m-input hoi4m-w-xs" data-owned="${i}" data-k="controlPct" data-num="1" value="${escapeHtml(Math.round(ctrl))}" />%</label>` : ''}
                         </div>
+                        <textarea class="hoi4m-textarea" rows="2" data-owned="${i}" data-k="notes" placeholder="备注 / 机构背景与当前指令（可自由修改）">${escapeHtml(o.notes || '')}</textarea>
                         ${!isState ? `
                             <div>
                                 <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${ctrl}%"></div></div>
@@ -151,7 +173,7 @@ export function renderPage11Acquisitions(container, app) {
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-store"></i> 全球目标组织清单（待收购）</h3>
-                <small class="hoi4m-muted">规则：仅可收购【本国资产】与【盟友国资产】；【宗主国】【竞争国】资产锁定不可收购。</small>
+                <small class="hoi4m-muted">规则：仅可收购【本国资产】与【盟友/合作国资产】；手动把竞争/交战/宗主国下拉改为本国或合作国即可解锁收购。</small>
             </div>
             <div class="hoi4m-grid-2">
                 ${visibleMarket.map((m) => {
@@ -179,7 +201,7 @@ export function renderPage11Acquisitions(container, app) {
                             <span class="hoi4m-badge ${originLocked ? 'hoi4m-badge-danger' : 'hoi4m-badge-ok'}">${oMeta.label}</span>
                         </div>
                         <input class="hoi4m-input" data-mkt="${realIdx}" data-k="buff" value="${escapeHtml(m.buff || '')}" placeholder="加成效果（资金/建造/科研/太空/情报/合法性/海外行动）" />
-                        ${m.desc ? `<small class="hoi4m-muted">${escapeHtml(m.desc)}</small>` : ''}
+                        <textarea class="hoi4m-textarea" rows="2" data-mkt="${realIdx}" data-k="desc" placeholder="备注 / 机构背景说明（可自由修改）">${escapeHtml(m.desc || '')}</textarea>
                         <div class="hoi4m-flex-between" style="align-items:center;margin-top:4px;">
                             <small class="hoi4m-muted">国家收购 ${m.ppCost} PP ｜ 私人收购 ${m.cashCost} ${escapeHtml(cur)} ｜ 月收益 ${m.monthlyCashIncome ?? Number(((m.dailyCashIncome || 0) * 30).toFixed(1))}</small>
                             ${blocked ? `
@@ -196,6 +218,43 @@ export function renderPage11Acquisitions(container, app) {
             </div>
         </section>
     `;
+
+    // Inline acquisitions prompt editor
+    const defaultAcqPrompt = buildAcquisitionsPrompts({ state });
+    const acqOverride = state.customPrompts?.acquisitions;
+    const hasAcqOverride = Boolean(acqOverride && (acqOverride.systemPrompt?.trim() || acqOverride.userPrompt?.trim()));
+    const sysEl = container.querySelector('#hoi4m-acq-prompt-sys');
+    const usrEl = container.querySelector('#hoi4m-acq-prompt-user');
+    if (sysEl) sysEl.value = hasAcqOverride ? (acqOverride.systemPrompt ?? defaultAcqPrompt.systemPrompt) : defaultAcqPrompt.systemPrompt;
+    if (usrEl) usrEl.value = hasAcqOverride ? (acqOverride.userPrompt ?? defaultAcqPrompt.userPrompt) : defaultAcqPrompt.userPrompt;
+
+    container.querySelector('#hoi4m-acq-save-prompt')?.addEventListener('click', () => {
+        if (!state.customPrompts) state.customPrompts = {};
+        state.customPrompts.acquisitions = {
+            systemPrompt: sysEl?.value || '',
+            userPrompt: usrEl?.value || '',
+        };
+        app.saveState({ immediate: true });
+        showToast('已保存组织收购自定义提示词', 'success');
+        renderPage11Acquisitions(container, app);
+    });
+    container.querySelector('#hoi4m-acq-reset-prompt')?.addEventListener('click', () => {
+        if (state.customPrompts?.acquisitions) {
+            delete state.customPrompts.acquisitions;
+            app.saveState({ immediate: true });
+        }
+        showToast('已恢复默认组织收购提示词', 'info');
+        renderPage11Acquisitions(container, app);
+    });
+    container.querySelector('#hoi4m-acq-copy-prompt')?.addEventListener('click', async () => {
+        const text = `=== SYSTEM PROMPT ===\n${sysEl?.value || ''}\n\n=== USER PROMPT ===\n${usrEl?.value || ''}`;
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('已复制组织收购提示词', 'success');
+        } catch {
+            showToast('复制失败，请手动选中复制', 'warning');
+        }
+    });
 
     // Settings bindings
     container.querySelector('#hoi4m-acq-currency')?.addEventListener('change', (e) => { acq.currencyName = e.target.value.trim() || '亿日元'; app.saveState(); renderPage11Acquisitions(container, app); });

@@ -225,16 +225,30 @@ export function renderPage3Domestic(container, app) {
             </div>
         </section>
 
-        <!-- 4. 科研项目 -->
+        <!-- 4. 科研项目（与页面 5 科技树联动） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-flask"></i> 4. 科研项目（总速度加成 +${resBonus}%${getSpecialFacilityBonuses(state).extraResearchSlots > 0 ? ` · 实验设施 +${getSpecialFacilityBonuses(state).extraResearchSlots} 槽` : ''}）</h3>
                 <div class="hoi4m-inline-group">
-                    <label class="hoi4m-inline-label">科研槽总数 <input type="number" min="1" max="12" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(state.research.totalSlots)}" /></label>
-                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-research">+ 新增研究</button>
+                    <label class="hoi4m-inline-label">基础科研槽 <input type="number" min="1" max="12" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(state.research.totalSlots)}" /></label>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-p3-go-tech"><i class="fa-solid fa-microchip"></i> 前往科技树选择研发</button>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-research">+ 临时研究</button>
                 </div>
             </div>
             <div class="hoi4m-list">
+                ${(state.techTree?.nodes || []).filter((n) => n.status === 'active').map((n) => {
+                    const pct = Math.min(100, Math.round((toNumber(n.progressDays) / Math.max(1, toNumber(n.days, 80))) * 100));
+                    return `
+                    <div class="hoi4m-subcard" style="border-color:rgba(212,166,58,0.6);">
+                        <div class="hoi4m-row-item">
+                            <span class="hoi4m-badge hoi4m-badge-accent">科技树 · 第${n.tier}代</span>
+                            <strong>${escapeHtml(n.title)}</strong>
+                            <span class="hoi4m-muted">${Math.round(n.progressDays || 0)} / ${n.days} 天（${pct}%）</span>
+                            <span class="hoi4m-muted" style="margin-left:auto;">${escapeHtml(n.effect || '')}</span>
+                        </div>
+                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
+                    </div>`;
+                }).join('')}
                 ${(state.research.active || []).map((r, i) => {
                     const pct = Math.min(100, Math.round((toNumber(r.progressDays) / Math.max(1, toNumber(r.totalDays, 120))) * 100));
                     return `
@@ -253,18 +267,28 @@ export function renderPage3Domestic(container, app) {
                         </div>
                         <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
                     </div>`;
-                }).join('') || '<p class="hoi4m-muted">当前无正在研究的科技</p>'}
+                }).join('')}
+                ${(!(state.techTree?.nodes || []).some((n) => n.status === 'active') && !(state.research.active || []).length)
+                    ? '<p class="hoi4m-muted">当前无正在研究的科技，点击右上“前往科技树选择研发”会自动联动显示在此。</p>'
+                    : ''}
             </div>
             <details class="hoi4m-details">
-                <summary>已研究的科技（${(state.research.completed || []).length}）</summary>
+                <summary>已研究的科技（科技树 ${(state.techTree?.nodes || []).filter((n) => n.status === 'completed').length} + 存档记录 ${(state.research.completed || []).length}）</summary>
                 <div class="hoi4m-list" style="margin-top:8px;">
+                    ${(state.techTree?.nodes || []).filter((n) => n.status === 'completed').map((n) => `
+                        <div class="hoi4m-row-item">
+                            <span class="hoi4m-badge hoi4m-badge-ok">科技树 · 第${n.tier}代</span>
+                            <strong>${escapeHtml(n.title)}</strong>
+                            <span class="hoi4m-muted">${escapeHtml(n.effect || '')}</span>
+                        </div>
+                    `).join('')}
                     ${(state.research.completed || []).map((t, i) => `
                         <div class="hoi4m-row-item">
                             <strong>${escapeHtml(t.name)}</strong>
                             <span class="hoi4m-muted">${escapeHtml(t.completedDate || '')} · ${escapeHtml(t.effect || '')}</span>
                             <button type="button" class="hoi4m-icon-btn" data-del="doneTech" data-idx="${i}">✕</button>
                         </div>
-                    `).join('') || '<p class="hoi4m-muted">暂无</p>'}
+                    `).join('')}
                 </div>
             </details>
         </section>
@@ -847,6 +871,7 @@ export function renderPage3Domestic(container, app) {
         renderPage3Domestic(container, app);
     });
     container.querySelector('#hoi4m-p3-go-focus')?.addEventListener('click', () => app.navigate('focus'));
+    container.querySelector('#hoi4m-p3-go-tech')?.addEventListener('click', () => app.navigate('techtree'));
 
     container.querySelectorAll('[data-mio]').forEach((el) => {
         el.addEventListener('change', () => {

@@ -133,6 +133,7 @@ export function createDefaultState() {
         mios: [],
         // mio item: { id, name, specialty, level, xp, xpToNext, funds, boundTo, talents: [{ id, name, branch, effect, unlocked, costLevel }] }
         techTree: {
+            branches: null, // Optional custom era branches [{ key, label, icon, color, designerCat }]
             nodes: createDefaultTechTree(),
             // [{ id, branch, tier, title, days, progressDays, status: 'locked'|'available'|'active'|'completed', prereqId, effect, unlocksPart, designerCat, researchBonusPct, spaceBonusPct, unlocksSpecial, mioId }]
         },

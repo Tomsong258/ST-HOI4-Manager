@@ -103,3 +103,9 @@ export function createDefaultTechTree() {
         mioId: '',
     }));
 }
+
+export function getTechBranches(state) {
+    const custom = state?.techTree?.branches;
+    if (Array.isArray(custom) && custom.length > 0) return custom;
+    return TECH_BRANCHES;
+}

@@ -11,6 +11,7 @@ import {
     buildCabinetPoolPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
+    buildExtendTechTreePrompts,
     buildFocusTreePrompts,
     buildInitCountryPrompts,
     buildMegaprojectsPrompts,
@@ -371,6 +372,11 @@ export async function initializeCountryFromAI(app) {
         state.focusTree.activeTree = 'main';
         state.focusTree.activeFocusId = focusId;
         recomputeFocusAvailability(state);
+    }
+
+    // Tech Tree (linked immediately with Page 3 research slots!)
+    if (parsed.techTree && Array.isArray(parsed.techTree.nodes) && parsed.techTree.nodes.length > 0) {
+        applyParsedTechTree(state, parsed.techTree);
     }
 
     // Unlocks (MIO / Nukes / Space)
@@ -973,7 +979,7 @@ export async function generateAcquisitionsFromAI(app) {
     const list = Array.isArray(parsed.market) ? parsed.market : [];
     if (!list.length) throw new Error('AI 未返回有效的组织清单');
 
-    const validOrigins = new Set(['domestic', 'ally', 'neutral', 'rival', 'overlord']);
+    const validOrigins = new Set(['domestic', 'ally', 'neutral', 'rival', 'at_war', 'overlord']);
     const added = list.map((o, i) => ({
         id: uid('orgm'),
         name: o.name || `目标组织 ${i + 1}`,
@@ -1036,6 +1042,58 @@ export async function generateCabinetPoolFromAI(app) {
     return added;
 }
 
+function applyParsedTechTree(state, parsed) {
+    const fallbackColors = ['#c45b4b', '#3b7cc4', '#5ea1d4', '#4d9c8e', '#d4a63a', '#2ea8a0', '#e0b341', '#d96b27', '#8f6bc9', '#6ca86a'];
+    const rawBranches = Array.isArray(parsed.branches) && parsed.branches.length > 0
+        ? parsed.branches.map((b, i) => ({
+            key: String(b.key || `b${i + 1}`),
+            label: b.label || `科技分支 ${i + 1}`,
+            icon: b.icon || 'fa-microchip',
+            color: b.color || fallbackColors[i % fallbackColors.length],
+            designerCat: b.designerCat || '',
+        }))
+        : null;
+
+    const branchKeys = rawBranches ? new Set(rawBranches.map((b) => b.key)) : null;
+    const rawNodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
+    const nodes = rawNodes.map((n, i) => {
+        const br = branchKeys ? (branchKeys.has(String(n.branch)) ? String(n.branch) : rawBranches[0].key) : String(n.branch || 'army');
+        const brMeta = rawBranches?.find((b) => b.key === br);
+        const days = Math.max(14, Math.round(toNumber(n.days, 80)));
+        return {
+            id: String(n.id || `tech_${i + 1}`),
+            branch: br,
+            tier: Math.max(1, Math.round(toNumber(n.tier, 1))),
+            title: n.title || `科技 ${i + 1}`,
+            days,
+            progressDays: n.status === 'completed' ? days : (n.status === 'active' ? Math.min(days - 1, Math.max(0, toNumber(n.progressDays, 0))) : 0),
+            status: n.status === 'completed' ? 'completed' : n.status === 'active' ? 'active' : 'locked',
+            prereqId: n.prereqId ? String(n.prereqId) : null,
+            effect: n.effect || '',
+            unlocksPart: n.unlocksPart || '',
+            designerCat: n.designerCat || brMeta?.designerCat || (br === 'navy' ? 'navy' : br === 'air' ? 'aircraft' : br === 'army' ? 'tank' : ''),
+            researchBonusPct: toNumber(n.researchBonusPct, 0),
+            spaceBonusPct: toNumber(n.spaceBonusPct, 0),
+            unlocksSpecial: n.unlocksSpecial || null,
+            mioId: '',
+        };
+    });
+
+    const byId = new Map(nodes.map((x) => [x.id, x]));
+    for (const node of nodes) {
+        if (node.prereqId && !byId.has(node.prereqId)) node.prereqId = null;
+        if (node.status === 'completed' || node.status === 'active') continue;
+        const pre = node.prereqId ? byId.get(node.prereqId) : null;
+        node.status = !node.prereqId || (pre && pre.status === 'completed') ? 'available' : 'locked';
+    }
+
+    state.techTree = {
+        branches: rawBranches,
+        nodes,
+    };
+    return nodes;
+}
+
 export async function generateTechTreeFromAI(app) {
     const state = app.state;
     const defaults = buildTechTreePrompts({ state });
@@ -1050,43 +1108,78 @@ export async function generateTechTreeFromAI(app) {
         expectJson: true,
     });
     const parsed = parseJsonFromLLM(raw);
-    const list = Array.isArray(parsed.nodes) ? parsed.nodes : [];
-    if (!list.length) throw new Error('AI 未返回有效的科技树节点');
-
-    const validBranches = new Set(['army', 'navy', 'air', 'electronics', 'industry', 'materials', 'nuclear', 'missile', 'space', 'doctrine']);
-    const nodes = list.map((n, i) => ({
-        id: String(n.id || `tech_${i + 1}`),
-        branch: validBranches.has(n.branch) ? n.branch : 'army',
-        tier: Math.max(1, Math.round(toNumber(n.tier, 1))),
-        title: n.title || `科技 ${i + 1}`,
-        days: Math.max(14, Math.round(toNumber(n.days, 80))),
-        progressDays: n.status === 'completed' ? Math.max(14, Math.round(toNumber(n.days, 80))) : 0,
-        status: n.status === 'completed' ? 'completed' : 'locked',
-        prereqId: n.prereqId ? String(n.prereqId) : null,
-        effect: n.effect || '',
-        unlocksPart: n.unlocksPart || '',
-        designerCat: n.branch === 'navy' ? 'navy' : n.branch === 'air' ? 'aircraft' : n.branch === 'army' ? 'tank' : '',
-        researchBonusPct: toNumber(n.researchBonusPct, 0),
-        spaceBonusPct: toNumber(n.spaceBonusPct, 0),
-        unlocksSpecial: n.unlocksSpecial || null,
-        mioId: '',
-    }));
-
-    if (!state.techTree) state.techTree = { nodes: [] };
-    state.techTree.nodes = nodes;
-    // Recompute initial availability
-    const byId = new Map(nodes.map((x) => [x.id, x]));
-    for (const node of nodes) {
-        if (node.status === 'completed') continue;
-        const pre = node.prereqId ? byId.get(node.prereqId) : null;
-        node.status = !node.prereqId || (pre && pre.status === 'completed') ? 'available' : 'locked';
+    if (!Array.isArray(parsed.nodes) || !parsed.nodes.length) {
+        throw new Error('AI 未返回有效的科技树节点');
     }
-    addHistoryLog(state, `AI 定制生成了科技树（共 ${nodes.length} 个节点）`, 'tech');
+
+    const nodes = applyParsedTechTree(state, parsed);
+    addHistoryLog(state, `AI 按当前时代生成了科技树（${(state.techTree.branches || []).length || 10} 分支 / ${nodes.length} 节点）`, 'tech');
     saveChatState(state, { immediate: true });
     if (state.settings.enabled) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return nodes;
+}
+
+export async function extendTechTreeFromAI(app) {
+    const state = app.state;
+    const defaults = buildExtendTechTreePrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.techtreeExtend, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.nodes) ? parsed.nodes : [];
+    if (!list.length) throw new Error('AI 未返回新的拓展科技节点');
+
+    if (!state.techTree) state.techTree = { branches: null, nodes: [] };
+    const existingIds = new Set(state.techTree.nodes.map((x) => x.id));
+    const added = [];
+    for (let i = 0; i < list.length; i++) {
+        const n = list[i];
+        let id = String(n.id || uid('tech_ext'));
+        if (existingIds.has(id)) id = uid(`${id}_x`);
+        existingIds.add(id);
+        const br = String(n.branch || 'army');
+        const brMeta = (state.techTree.branches || []).find((b) => b.key === br);
+        const prereq = n.prereqId && existingIds.has(String(n.prereqId)) ? String(n.prereqId) : null;
+        added.push({
+            id,
+            branch: br,
+            tier: Math.max(1, Math.round(toNumber(n.tier, 6))),
+            title: n.title || `拓展科技 ${i + 1}`,
+            days: Math.max(30, Math.round(toNumber(n.days, 180))),
+            progressDays: 0,
+            status: 'locked',
+            prereqId: prereq,
+            effect: n.effect || '',
+            unlocksPart: n.unlocksPart || '',
+            designerCat: n.designerCat || brMeta?.designerCat || (br === 'navy' ? 'navy' : br === 'air' ? 'aircraft' : br === 'army' ? 'tank' : ''),
+            researchBonusPct: toNumber(n.researchBonusPct, 0),
+            spaceBonusPct: toNumber(n.spaceBonusPct, 0),
+            unlocksSpecial: n.unlocksSpecial || null,
+            mioId: '',
+        });
+    }
+    state.techTree.nodes.push(...added);
+    const byId = new Map(state.techTree.nodes.map((x) => [x.id, x]));
+    for (const node of added) {
+        const pre = node.prereqId ? byId.get(node.prereqId) : null;
+        node.status = !node.prereqId || (pre && pre.status === 'completed') ? 'available' : 'locked';
+    }
+    const maxTier = added.reduce((mx, x) => Math.max(mx, x.tier), 0);
+    addHistoryLog(state, `AI 拓展科技树新增 ${added.length} 个节点（最高延伸至第 ${maxTier} 代）`, 'tech');
+    saveChatState(state, { immediate: true });
+    if (state.settings.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return { added, maxTier };
 }
 
 export async function generateMiosFromAI(app) {

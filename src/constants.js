@@ -487,9 +487,10 @@ export const ORGANIZATION_TYPES = [
 
 export const ORG_ORIGINS = [
     { key: 'domestic', label: '本国资产', acquirable: true },
-    { key: 'ally', label: '盟友国资产', acquirable: true },
+    { key: 'ally', label: '盟友/合作国资产', acquirable: true },
     { key: 'neutral', label: '中立国资产', acquirable: false },
     { key: 'rival', label: '竞争国资产', acquirable: false },
+    { key: 'at_war', label: '交战国资产', acquirable: false },
     { key: 'overlord', label: '宗主国资产', acquirable: false },
 ];
 

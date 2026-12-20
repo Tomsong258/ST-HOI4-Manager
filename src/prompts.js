@@ -52,9 +52,10 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 【情报机构等级参考（1–5 级）】
 - 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
 
-【军工巨头与国策数量要求】
+【军工巨头、国策与科技树数量要求】
 - mios（军工巨头）：请务必生成 **5 个** 贴合该国背景的专属军工巨头（尽量覆盖陆战装甲、海军舰艇、航空战机、导弹/航天、电子雷达等不同领域）。
-- 国策：开局填表**只需生成 1 个正在进行中的 currentFocus**（完整约 40 个节点的国策树会在国策树页面单独生成）。`;
+- 国策：开局填表**只需生成 1 个正在进行中的 currentFocus**（完整约 40 个节点的国策树会在国策树页面单独生成）。
+- 科技树（techTree）：请顺带按当前剧本时代设计 **10 个科技分支（branches）× 每类 5 代（nodes，共 50 个简洁节点）**，这样页面 3 科研项目与页面 5 科技树开局即可完全联动（如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！）。节点字段保持简洁避免超长截断。`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -173,6 +174,14 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
     "effect": "完成后效果",
     "days": 70,
     "progressDays": 10
+  },
+  "techTree": {
+    "branches": [
+      { "key": "b1", "label": "分支中文名（按剧本时代设计 10 个分支）", "icon": "fa-microchip", "color": "#4d9c8e", "designerCat": "infantry|tank|navy|aircraft|" }
+    ],
+    "nodes": [
+      { "id": "b1_1", "branch": "b1", "tier": 1, "title": "科技名", "days": 60, "status": "completed|active|available|locked", "prereqId": null, "effect": "简短效果", "unlocksPart": "装备部件(可选)" }
+    ]
   },
   "unlocks": {
     "mio": { "unlocked": true, "reason": "" },
@@ -654,41 +663,47 @@ ${chatContextText || '（暂无）'}
 export function buildAcquisitionsPrompts({ state }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
-    const allies = (state.diplomacy?.allies || []).map((x) => x.name).join('、') || '暂无';
-    const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '暂无';
+    const allies = (state.diplomacy?.allies || []).map((x) => x.name).filter(Boolean);
+    const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).filter(Boolean);
+    const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).filter(Boolean);
     const anomaly = Boolean(state.acquisitions?.anomalyEnabled);
     const currency = state.acquisitions?.currencyName || '亿日元';
     const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+    const typeCount = anomaly ? 11 : 10;
 
     const systemPrompt = `你是大战略全球资本、情报与组织收购顾问。
-请根据当前国家、剧本时间、盟友、竞争对手与玩家补充背景要求，生成 **15 家** 贴合现实（或剧本设定）的可收购/不可收购目标组织清单 JSON。
+请根据当前所有在场国家（本国、盟友国、竞争国、交战国）、剧本时间与玩家补充背景要求，生成覆盖全面、贴合现实（或剧本设定）的目标组织清单 JSON。
 严格返回合法 JSON 对象，不要附加解释文字。
-- type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}
-- origin 只能取：domestic（本国资产）| ally（盟友国资产）| neutral（中立国资产）| rival（竞争国资产）| overlord（宗主国资产）
-- 优先生成 10~12 家 domestic 或 ally 资产（供玩家收购），再附上 3~5 家 rival / overlord / neutral 资产作为国际格局对照！
-- 组织覆盖尽量丰富（银行投资、民用实业、军工制造、矿产能源、媒体电视台、涉黑组织、私人佣兵、太空探索、科研机构、慈善机构${anomaly ? '，且必须包含 2 家类似 SCP基金会/脑叶公司/联邦控制局 的异常收容和控制机构' : ''}）。`;
+- type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}（共 ${typeCount} 类）
+- origin 只能取：domestic（本国资产）| ally（盟友/合作国资产）| neutral（中立国资产）| rival（竞争国资产）| at_war（交战国资产）| overlord（宗主国资产）
+- **数量要求（非常重要）**：
+  - **本国（${country}）**：以上 ${typeCount} 种类型中，**每种类型至少生成 2 个**机构（约 ${typeCount * 2} 个）！
+  - **其他在场国家（盟友国、竞争国、交战国）**：每个国家尽量覆盖全部类型各 **1~2 个**机构！
+  - **总计生成约 50 家机构**（确保不重名，贴合各国真实企业/媒体/军工/黑帮/佣兵/科研/慈善${anomaly ? '/异常收容机构' : ''}背景）。
+- 每条 desc 请保持简洁精炼（15~30 字），以确保完整返回全部 JSON 不被截断。`;
 
-    const userPrompt = `目标国家：${country}
-剧本时间：${date}
-结算货币单位：${currency}
-盟友：${allies}
-竞争对手：${rivals}
-世界是否存在异常/灵能现象：${anomaly ? '是（必须包含 anomaly 异常收容与控制机构）' : '否'}
-${extraPrompt ? `玩家补充背景要求：${extraPrompt}\n` : ''}
-严格按以下 JSON 格式返回：
+    const userPrompt = `【在场国家清单】
+- 本国（domestic，每类型至少 2 个）：${country}
+- 盟友/合作国（ally，各类型 1~2 个）：${allies.join('、') || '暂无（可按剧本补充代表性盟友）'}
+- 竞争国（rival，各类型 1~2 个）：${rivals.join('、') || '暂无（可按剧本补充代表性竞争国）'}
+- 交战国（at_war，各类型 1~2 个）：${atWar.join('、') || '暂无'}
+- 剧本时间：${date}｜结算货币单位：${currency}
+- 世界是否存在异常/灵能现象：${anomaly ? '是（必须包含 anomaly 异常收容与控制机构，如 SCP基金会/脑叶公司/美国联邦控制局）' : '否'}
+${extraPrompt ? `- 玩家补充背景要求：${extraPrompt}\n` : ''}
+严格按以下 JSON 格式返回（总共约 50 家，保持字段简练）：
 {
   "market": [
     {
-      "name": "真实或贴合剧本的组织名（如 三井住友银行 / 三菱重工 / 宇树科技 / NHK / 瓦格纳 / SpaceX）",
+      "name": "组织名",
       "type": "investment|civilian_mfg|defense_mfg|mining_energy|media|underworld|pmc|space|research|charity${anomaly ? '|anomaly' : ''}",
       "country": "所属国家名",
-      "origin": "domestic|ally|neutral|rival|overlord",
+      "origin": "domestic|ally|neutral|rival|at_war|overlord",
       "ppCost": 60,
       "cashCost": 80,
       "monthlyCashIncome": 15,
-      "leaderName": "负责人姓名/代号",
-      "buff": "提供的具体国家/个人加成（资金/工厂建造速度/研究速度/太空运力/军事情报/合法性/PP/海外军事行动）",
-      "desc": "机构背景与影响力简述"
+      "leaderName": "负责人",
+      "buff": "具体国家/个人加成",
+      "desc": "简短备注说明"
     }
   ]
 }`;
@@ -745,12 +760,11 @@ export function buildTechTreePrompts({ state }) {
     const page3Active = (state.research?.active || []).map((r) => r.name).join('、') || '无';
     const page3Done = (state.research?.completed || []).slice(0, 12).map((r) => r.name).join('、') || '无';
 
-    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请为目标国家按剧本时代定制一套 **10 大线性科技分支** 的科技树 JSON（每分支 4~5 个节点，代数 tier 从 1 到 5 递增，后一代 prereqId 指向前一代 id）。
+    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请根据当前剧本**所处时代**（古代/近代/一战/二战/冷战/现代/科幻），为目标国家自由设计 **10 个贴合该时代的科技树类别（branches）**，每个类别设计 **5 代（tier 1~5，共 50 个线性节点，后一代 prereqId 指向前一代 id）**。
 严格返回合法 JSON 对象，不要附加解释文字。
-- branch 只能取：army | navy | air | electronics | industry | materials | nuclear | missile | space | doctrine
-- 注意：核理论与能源(nuclear)为民用能源分支，导弹与突防工程(missile)为军用导弹分支；材料科学(materials，含常温超导材料)与工业与建筑(industry，含精准医疗与分子制造与生态巨城)独立分开。
-- 请充分参考下方“页面 5 现有科技树节点”与玩家补充设定，保留合理的已完成进度并贴合本国特色进行定制升级或扩写。
-- 可为海陆空节点填写 unlocksPart（联动装备设计），为前沿节点填写 unlocksSpecial（联动特殊计划）。`;
+- 例如：古代可设计步骑甲胄/水师舟楫/攻城器械/算学历法/农耕营造/冶金材料/医药丹术/火器抛射/航海贸易/兵法阵型；现代可设计陆军/海军/空军/电子计算机/工业建筑/材料科学/核理论能源/导弹突防/太空运载/陆军学说。
+- icon 使用常见 FontAwesome 6 图标名（如 fa-person-rifle, fa-ship, fa-jet-fighter, fa-microchip, fa-industry, fa-cubes, fa-atom, fa-meteor, fa-rocket, fa-chess-knight）。
+- 军工相关分支可填写 designerCat（infantry | tank | navy | aircraft）并填写 unlocksPart 以联动装备设计；前沿节点可填写 unlocksSpecial 联动特殊计划。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
@@ -763,17 +777,81 @@ ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
 【页面 5 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
 ${existingTree}
 
-严格按以下 JSON 格式返回：
+严格按以下 JSON 格式返回（10 个 branches × 各 5 代 = 50 个 nodes）：
 {
+  "branches": [
+    { "key": "b1", "label": "分支中文名", "icon": "fa-microchip", "color": "#4d9c8e", "designerCat": "" }
+  ],
   "nodes": [
     {
-      "id": "army_1",
-      "branch": "army|navy|air|electronics|industry|materials|nuclear|missile|space|doctrine",
+      "id": "b1_1",
+      "branch": "b1",
       "tier": 1,
       "title": "科技名称",
       "days": 80,
-      "status": "completed|available|locked",
+      "status": "completed|active|available|locked",
       "prereqId": null,
+      "effect": "效果描述",
+      "unlocksPart": "解锁装备部件（可选）",
+      "researchBonusPct": 0,
+      "spaceBonusPct": 0,
+      "unlocksSpecial": null
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildExtendTechTreePrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+    const nodes = state.techTree?.nodes || [];
+    const branchList = Array.isArray(state.techTree?.branches) && state.techTree.branches.length
+        ? state.techTree.branches
+        : [];
+    const branchKeys = branchList.length
+        ? branchList.map((b) => b.key)
+        : [...new Set(nodes.map((n) => n.branch))];
+
+    const globalMaxTier = nodes.reduce((mx, n) => Math.max(mx, Number(n.tier) || 0), 0) || 5;
+    const nextStart = globalMaxTier + 1;
+    const nextEnd = globalMaxTier + 5;
+
+    const branchEnds = branchKeys.map((key) => {
+        const meta = branchList.find((b) => b.key === key);
+        const brNodes = nodes.filter((n) => n.branch === key).sort((a, b) => (Number(a.tier) || 0) - (Number(b.tier) || 0));
+        const last = brNodes[brNodes.length - 1];
+        return `- 分支 key="${key}"（${meta?.label || key}）｜当前末节点 id="${last?.id || ''}" 第${last?.tier || 0}代【${last?.title || '无'}】`;
+    }).join('\n');
+
+    const systemPrompt = `你是《钢铁雄心4》近未来与跨时代科技树拓展设计师。
+请基于当前**已有的科技树**，为每一个分支**向后拓展 5 代新科技（从第 ${nextStart} 代延伸到第 ${nextEnd} 代）**！
+严格要求：
+- 仅返回合法 JSON 对象，不要附加解释文字。
+- **不要重复返回已有的旧节点**，只返回新增的第 ${nextStart} ~ 第 ${nextEnd} 代节点！
+- 每个分支第 ${nextStart} 代新节点的 prereqId **必须精确指向该分支当前的末节点 id**，后面 4 代依次链式指向前一代新节点的 id！
+- 科技内容要顺着已有路线自然演进并更具突破性与想象力，同时合理控制 days（建议 140~260 天），前沿节点可设置 unlocksSpecial 联动特殊计划。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+本次拓展代数范围：**第 ${nextStart} 代 → 第 ${nextEnd} 代**（每分支新增 5 个节点）
+
+【各分支当前末尾节点（新节点请精确串联 prereqId）】
+${branchEnds}
+
+严格按以下 JSON 格式返回（仅包含新拓展节点）：
+{
+  "nodes": [
+    {
+      "id": "ext_${nextStart}_1",
+      "branch": "对应分支key",
+      "tier": ${nextStart},
+      "title": "新科技名称",
+      "days": 180,
+      "prereqId": "该分支当前末节点id",
       "effect": "效果描述",
       "unlocksPart": "解锁装备部件（可选）",
       "researchBonusPct": 0,
