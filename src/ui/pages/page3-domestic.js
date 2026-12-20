@@ -21,6 +21,7 @@ import {
     estimateEspionageSuccessPct,
     getAgencyTier,
     getCurrentFocusNode,
+    getEffectiveDailyPP,
     getEffectiveTotalResearchSlots,
     getFactoryUsage,
     getSpecialFacilityBonuses,
@@ -48,6 +49,7 @@ export function renderPage3Domestic(container, app) {
     const curTradeLaw = TRADE_LAWS.find((x) => x.key === state.laws.trade) || TRADE_LAWS[1];
     const ov = state.overview;
     const ec = state.economy;
+    const ppDaily = getEffectiveDailyPP(state);
     const usage = getFactoryUsage(state);
     const activeFocus = getCurrentFocusNode(state);
     const resBonus = getTotalResearchSpeedBonus(state);
@@ -182,6 +184,11 @@ export function renderPage3Domestic(container, app) {
                 <div class="hoi4m-field"><label>稳定度 (%)</label><input type="number" min="0" max="100" class="hoi4m-input" data-bind="overview.stability" data-num="1" value="${escapeHtml(ov.stability)}" /></div>
                 <div class="hoi4m-field"><label>战争支持度 (%)</label><input type="number" min="0" max="100" class="hoi4m-input" data-bind="overview.warSupport" data-num="1" value="${escapeHtml(ov.warSupport)}" /></div>
                 <div class="hoi4m-field"><label>可用政治点数 (PP)</label><input type="number" step="0.5" class="hoi4m-input" data-bind="overview.politicalPower" data-num="1" value="${escapeHtml(ov.politicalPower)}" /></div>
+                <div class="hoi4m-field">
+                    <label>每日获取政治点数 (PP/天)</label>
+                    <input type="number" min="0" step="0.1" class="hoi4m-input" data-bind="overview.dailyPP" data-num="1" value="${escapeHtml(ppDaily.base)}" />
+                    <small class="hoi4m-muted">稳定度修正 ×${ppDaily.stabilityFactor} → 实际 <strong>+${ppDaily.effective}</strong> / 天</small>
+                </div>
             </div>
             <div class="hoi4m-sub-section">
                 <div class="hoi4m-card-head">
@@ -623,12 +630,15 @@ export function renderPage3Domestic(container, app) {
             if (el.dataset.bool) obj[key] = el.checked;
             else if (el.dataset.num) obj[key] = toNumber(el.value, 0);
             else obj[key] = el.value;
+            if (el.dataset.bind === 'overview.dailyPP') {
+                obj[key] = Math.max(0, toNumber(el.value, 0));
+            }
             if (el.dataset.bind === 'research.totalSlots') {
                 obj[key] = clamp(Math.round(toNumber(el.value, 1)), 1, 20);
             }
             app.saveState();
             app.refreshHeader();
-            if (el.dataset.bind === 'research.totalSlots' || el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind === 'espionage.agencyLevel' || el.dataset.bind.startsWith('laws.')) {
+            if (el.dataset.bind === 'overview.dailyPP' || el.dataset.bind === 'overview.stability' || el.dataset.bind === 'research.totalSlots' || el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind === 'espionage.agencyLevel' || el.dataset.bind.startsWith('laws.')) {
                 renderPage3Domestic(container, app);
             }
         });

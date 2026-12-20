@@ -99,6 +99,7 @@ export async function initializeCountryFromAI(app) {
             stability: clamp(ov.stability ?? 60, 0, 100),
             warSupport: clamp(ov.warSupport ?? 40, 0, 100),
             politicalPower: toNumber(ov.politicalPower, 50),
+            dailyPP: Math.max(0, toNumber(ov.dailyPP, 1.5)),
             nationalSpirits: Array.isArray(ov.nationalSpirits)
                 ? ov.nationalSpirits.map((s) => ({
                     id: uid('sp'),
@@ -479,6 +480,9 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         state.overview.stability = clamp(toNumber(state.overview.stability, 50) + toNumber(op.stabilityDelta, 0), 0, 100);
         state.overview.warSupport = clamp(toNumber(state.overview.warSupport, 50) + toNumber(op.warSupportDelta, 0), 0, 100);
         state.overview.politicalPower = Number((toNumber(state.overview.politicalPower, 0) + toNumber(op.politicalPowerDelta, 0)).toFixed(1));
+        if (op.dailyPP !== null && op.dailyPP !== undefined && Number.isFinite(Number(op.dailyPP))) {
+            state.overview.dailyPP = Math.max(0, Number(Number(op.dailyPP).toFixed(2)));
+        }
         if (Array.isArray(op.addSpirits)) {
             for (const s of op.addSpirits) {
                 if (!s?.name) continue;

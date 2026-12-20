@@ -476,6 +476,13 @@ export function applyDecisionEffects(state, dec) {
     return { changed, alerts };
 }
 
+export function getEffectiveDailyPP(state) {
+    const base = Math.max(0, toNumber(state?.overview?.dailyPP, 1.5));
+    const stabilityFactor = 0.5 + clamp(state?.overview?.stability, 0, 100) / 100;
+    const effective = Number((base * stabilityFactor).toFixed(2));
+    return { base, stabilityFactor: Number(stabilityFactor.toFixed(2)), effective };
+}
+
 export function advanceDays(state, rawDays) {
     const days = Math.max(0, Math.round(toNumber(rawDays, 0)));
     const summary = {
@@ -498,10 +505,10 @@ export function advanceDays(state, rawDays) {
     state.settings.scenarioDate = newDate;
     summary.newDate = newDate;
 
-    const stabilityFactor = 0.5 + clamp(state.overview?.stability, 0, 100) / 100;
-    const ppGain = Number((days * 1.2 * stabilityFactor).toFixed(1));
+    const ppInfo = getEffectiveDailyPP(state);
+    const ppGain = Number((days * ppInfo.effective).toFixed(1));
     state.overview.politicalPower = Number((toNumber(state.overview.politicalPower, 0) + ppGain).toFixed(1));
-    summary.events.push(`政治点数 +${ppGain}`);
+    summary.events.push(`政治点数 +${ppGain}（${ppInfo.effective}/天）`);
 
     // 2. Active National Focus
     const focus = getCurrentFocusNode(state);

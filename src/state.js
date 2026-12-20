@@ -63,6 +63,7 @@ export function createDefaultState() {
             stability: 60, // 0-100
             warSupport: 40, // 0-100
             politicalPower: 50,
+            dailyPP: 1.5, // 基础每日获取政治点数（受稳定度修正：50%=1.0x，100%=1.5x，0%=0.5x）
             nationalSpirits: [], // [{ id, name, effect, type: 'pos'|'neg'|'mixed' }]
         },
         laws: {
