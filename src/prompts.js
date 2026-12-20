@@ -1075,31 +1075,49 @@ export function buildWarfareGeneratePrompts({ state }) {
     const overlords = (state.diplomacy?.overlords || []).map((x) => `${x.name}(${x.controlLevel || '宗主'})`).join('、') || '无';
     const allies = (state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无';
     const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无';
-    const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无';
+    const atWarList = state.diplomacy?.atWar || [];
+    const atWar = atWarList.map((x) => x.name).join('、') || '无';
+    const isWarTime = atWarList.length > 0 || Number(defcon) <= 2;
     const hasSpace = (state.military?.branches || []).some((b) => b.type === 'space' && b.composition && b.composition.trim() !== '无' && b.equipmentLevel !== '无');
 
-    const systemPrompt = `你是《钢铁雄心4》战区态势地图与兵牌编制总参谋。
-请根据当前国家、剧本时间、页面 3 军事力量、页面 8 装备图纸与页面 4 国际外交关系，设计一份**简易 SVG 战略态势地图（1000×600 画布）**以及**可下达指令的多方兵牌单位 JSON**。
+    const systemPrompt = `你是《钢铁雄心4》战区态势地图、多国装备体系与兵牌编制总参谋。
+请根据当前国家、剧本时间、当前战争/和平状态、页面 3 军事力量、页面 8 装备图纸与页面 4 国际外交关系，设计一份**简易 SVG 战略态势地图（1000×600 画布）**、**各国专属武器装备图鉴（foreignEquipment）**以及**兵力对等、配备全套装备的可指令兵牌单位 JSON**。
 严格要求：
 - 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
-- **地图区域（regions）**：生成 7~12 个多边形区域，精确使用 1000×600 坐标系，用 points="x1,y1 x2,y2 ..." 勾勒出贴合地缘大势的简易战区轮廓（涵盖陆地、海域/海峡/航道），并标出 labelX / labelY。owner 只能取 self | ally | overlord | rival | enemy | neutral；terrain 只能取 plains | forest | mountain | desert | urban | sea。
-- **关键地标（markers）**：生成 4~8 个首都、军港、空军基地或海峡咽喉（type: capital | port | base | chokepoint）。
-- **兵牌单位（units）数量与阵营要求**：
-  - **我方（faction: "self"）**：请生成 **4 个陆军集团军群（army）+ 4 支海军舰队（navy）+ 4 个空军航空大队（air）**${hasSpace ? ' + 1 个太空军编队（space）' : ''}！务必对齐页面 3 各军种训练水平（training）与装备时代水平（equipmentLevel）。若页面 8 已有对应图纸，请在 equipmentSlots[].blueprintId 中精确填入对应 id！
-  - **盟友与宗主国（faction: "ally" / "overlord"）**：为在场的盟友国与宗主国各生成 1~3 支代表性单位。
-  - **竞争国（faction: "rival"）**：为在场的竞争国各生成 2~4 支代表性单位。
-  - **敌对/交战国（faction: "enemy"）**：为在场的交战国各生成 3~6 支代表性单位。
-- **装备数量（equipmentSlots）与初期状态**：
-  - army 建议配 2 槽：infantry（required 约 800~1200）+ tank（required 约 120~260）；navy 配 1 槽 navy（required 约 8~16 艘）；air 配 1 槽 aircraft（required 约 60~140 架）；space 配 1 槽 aircraft。
+- **地图区域（regions）**：生成 8~14 个多边形区域，精确使用 1000×600 坐标系，用 points="x1,y1 x2,y2 ..." 勾勒出贴合地缘大势的战区轮廓（涵盖我方、竞争国/敌国多个战区、海域/海峡/航道${isWarTime ? '以及全面参战盟友/宗主国的本土与前沿战区' : ''}），并标出 labelX / labelY。owner 只能取 self | ally | overlord | rival | enemy | neutral；terrain 只能取 plains | forest | mountain | desert | urban | sea。
+- **关键地标（markers）**：生成 5~10 个首都、军港、空军基地或海峡咽喉（type: capital | port | base | chokepoint）。
+- **兵牌单位（units）数量与阵营对等要求（极为关键，严禁兵力严重失衡）**：
+  - **我方（faction: "self"）**：生成 **4 个陆军集团军群（army）+ 4 支海军舰队（navy）+ 4 个空军航空大队（air）**${hasSpace ? ' + 1 个太空军编队（space）' : ''}！务必对齐页面 3 各军种训练水平（training）与装备时代水平（equipmentLevel）。
+  - **竞争国（faction: "rival"）与 敌对/交战国（faction: "enemy"）**：**必须投入全部主力兵力（多战区、全军种完整编组）！** 严禁只敷衍给某大国 1 个战区 2~3 个单位导致兵力对比严重失衡！参考标准：
+    - 军事超级大国/主要强国（如中/美/俄等）：每国投入 **8~14 支主力单位**（覆盖多个战区集团军群、主力舰队/航母打击群/潜艇编队、制空与战略打击航空大队）；
+    - 地区强国/中等军事国家（如日/韩/英/法/印/德/澳等）：每国投入 **5~9 支主力单位**；
+    - 小国/弱国：每国投入 **3~5 支单位**。
+  - **盟友与宗主国（faction: "ally" / "overlord"）**：当前处于 **${isWarTime ? '【战争/战备危机时期】盟友与宗主国须全国参战、扩大战场！' : '【和平时期】'}**
+    ${isWarTime
+        ? '- 立即按全面战争规模为各参战盟友/宗主国生成**全部主力兵力**（大国 8~14 支、中等国家 5~9 支、小国 3~5 支），并在地图中扩大战场覆盖范围！'
+        : '- 和平时期仅投入**部分前出驻军 / 联合巡逻分遣队**（每国 1~3 支代表性单位即可，如驻日美军第7舰队、联合航空分遣队）。'}
+- **各国专属武器装备图鉴（foreignEquipment，提升代入感的关键）**：
+  - 请为**每一个在场的非本国国家（ally / overlord / rival / enemy）**编撰/还原符合其时代与真实军工体系的专属武器装备（每国建议 4~8 件，覆盖步兵轻武器、主战坦克/装甲、火炮防空、主力舰/潜艇、战斗机/轰炸机/无人机），填入 foreignEquipment 数组并分配唯一 id（如 "feq_cn_1"、"feq_us_1"、"feq_ru_1"）。
+  - 示例（以现代剧本为例，若为异世界/古代剧本请按角色卡世界书对应风格编撰）：中国（191式步枪/99A主战坦克/04A步战车/PHL-16火箭炮/红旗-9B防空/055型驱逐舰/歼-20/攻击-11）；美国（M7步枪/M1A2 SEPv3/M2A4布雷德利/HIMARS/爱国者PAC-3/福特级航母/伯克III驱逐舰/F-35A）；俄罗斯（AK-12/T-90M/BMP-3/S-400/伊斯坎德尔/苏-57/北风之神潜艇）。
+  - 给出合理的攻/防/甲/穿数值（stats: { attack, defense, armor, piercing }）。
+- **多装备槽编制（equipmentSlots，仿《钢铁雄心4》全装编成）**：
+  - **禁止只给陆军配 1~2 种武器！** 每个单位必须像 HOI4 一样把可用装备分类尽可能配齐：
+    - **army（陆军）**：配置 **5~7 个装备槽**（例如：步兵轻武器[infantry]、主战坦克[tank]、步战车/装甲运输[tank]、火炮与火箭炮[infantry]、野战防空系统[tank]、无人机/侦察支援[aircraft]）。
+    - **navy（海军）**：配置 **3~4 个装备槽**（例如：主力舰/航母两栖[navy]、驱逐舰/护卫舰[navy]、潜艇/反潜编队[navy]、舰载机/海航支援[aircraft]）。
+    - **air（空军）**：配置 **2~4 个装备槽**（例如：制空/多用途战机[aircraft]、对地/对海打击机[aircraft]、预警/电子战/无人机[aircraft]）。
+    - **space（太空军）**：配置 **2 个装备槽**（天基侦察与通信载荷[aircraft]、轨道反导/支援飞行器[aircraft]）。
+  - **category** 字段只能严格取：infantry | tank | navy | aircraft（用于联动军工产线与库存补给）。
+  - **我方单位（self）**：请在 equipmentSlots[].blueprintId 中**尽可能调用页面 8 已有的全部相关图纸 id**，并在 equipmentName 填入具体装备名。
+  - **外军单位（ally/overlord/rival/enemy）**：请把 equipmentSlots[].blueprintId 留空，在 **foreignEquipId** 中关联 foreignEquipment 里对应国家的装备 id，并在 **equipmentName** 中填入该装备具体型号名称！
   - equipped 按国情填写（工业强国 85%~100%，欠发达/被制裁/持久战国家 55%~85%），营造真实的缺装/满装取舍。
-- 每个单位的 (x, y) 必须摆放在其阵营对应区域内（陆军放陆地、海军放海域/港口，相互错开至少 55px 避免重叠）。`;
+- 每个单位的 (x, y) 必须摆放在其阵营对应区域内（陆军放陆地、海军放海域/港口，相互错开尽量避免重叠）。`;
 
-    const userPrompt = `目标国家：${country}｜剧本时间：${date}｜DEFCON ${defcon}
+    const userPrompt = `目标国家：${country}｜剧本时间：${date}｜DEFCON ${defcon}｜态势判定：${isWarTime ? '战争/高度战备（盟友须全国参战、扩大战场）' : '和平/冷对峙（盟友部分前出，竞争国与敌国投入全部主力）'}
 ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
 【页面 3 军事力量】
 ${branchesBrief}
 
-【页面 8 装备设计图纸（可供 blueprintId 绑定）】
+【页面 8 装备设计图纸（我方单位请尽可能全部选用绑定至 blueprintId）】
 ${bpBrief}
 
 【页面 4 在场外交关系】
@@ -1125,9 +1143,22 @@ ${bpBrief}
   "markers": [
     { "name": "首都/军港/海峡", "type": "capital|port|base|chokepoint", "x": 180, "y": 210 }
   ],
+  "foreignEquipment": [
+    {
+      "id": "feq_cn_1",
+      "country": "中国",
+      "faction": "rival",
+      "category": "tank",
+      "role": "主战坦克",
+      "name": "99A型主战坦克",
+      "era": "无人化/信息化",
+      "stats": { "attack": 42, "defense": 36, "armor": 52, "piercing": 48 },
+      "notes": "重型装甲突击主力"
+    }
+  ],
   "units": [
     {
-      "name": "单位完整名称（如 北方第1集团军群 / 美军第7舰队）",
+      "name": "单位完整名称（如 北方第1集团军群 / 美军第7舰队 / 东部战区第72集团军）",
       "code": "兵牌简称(2~6字符，如 AG-1 / 7F)",
       "country": "所属国家",
       "faction": "self|ally|overlord|rival|enemy",
@@ -1144,8 +1175,12 @@ ${bpBrief}
       "y": 220,
       "notes": "驻地与编制特点",
       "equipmentSlots": [
-        { "category": "infantry", "label": "步兵武器", "blueprintId": "", "required": 1000, "equipped": 920 },
-        { "category": "tank", "label": "坦克装甲", "blueprintId": "", "required": 180, "equipped": 150 }
+        { "category": "infantry", "slotKey": "small_arms", "label": "步兵轻武器", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 1200, "equipped": 1100 },
+        { "category": "tank", "slotKey": "mbt", "label": "主战坦克", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 160, "equipped": 145 },
+        { "category": "tank", "slotKey": "ifv", "label": "步战车/装甲车", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 260, "equipped": 230 },
+        { "category": "infantry", "slotKey": "artillery", "label": "火炮与火箭炮", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 180, "equipped": 165 },
+        { "category": "tank", "slotKey": "aa", "label": "野战防空系统", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 60, "equipped": 54 },
+        { "category": "aircraft", "slotKey": "drone", "label": "无人机/侦察", "equipmentName": "具体型号名", "blueprintId": "", "foreignEquipId": "", "required": 48, "equipped": 42 }
       ],
       "baseStats": { "attack": 32, "defense": 28, "armor": 40, "piercing": 36 }
     }

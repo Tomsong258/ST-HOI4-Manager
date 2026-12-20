@@ -1493,8 +1493,41 @@ export async function generateWarfareTheaterFromAI(app) {
             points: String(r?.points || '').trim(),
             labelX: clamp(toNumber(r?.labelX, 200 + (i % 4) * 200), 40, 960),
             labelY: clamp(toNumber(r?.labelY, 150 + Math.floor(i / 4) * 180), 30, 570),
+            customColor: r?.customColor ? String(r.customColor) : '',
+            opacity: r?.opacity !== undefined ? clamp(toNumber(r.opacity, 0.68), 0.15, 1) : undefined,
         })).filter((r) => r.points)
         : [];
+
+    const validCats = new Set(['infantry', 'tank', 'navy', 'aircraft']);
+    const feqIdMap = new Map();
+    const foreignEquipment = Array.isArray(parsed.foreignEquipment)
+        ? parsed.foreignEquipment
+            .filter((item) => item && item.name)
+            .map((item, i) => {
+                const rawId = String(item.id || `feq_${i}`);
+                const newId = uid('feq');
+                feqIdMap.set(rawId, newId);
+                const cat = validCats.has(item.category) ? item.category : 'infantry';
+                const fac = validFactions.has(item.faction) && item.faction !== 'self' ? item.faction : 'rival';
+                return {
+                    id: newId,
+                    country: String(item.country || '外军').trim(),
+                    faction: fac,
+                    category: cat,
+                    role: String(item.role || '').trim(),
+                    name: String(item.name).trim(),
+                    era: String(item.era || '').trim(),
+                    stats: {
+                        attack: Math.max(0, Math.round(toNumber(item.stats?.attack, 24))),
+                        defense: Math.max(0, Math.round(toNumber(item.stats?.defense, 20))),
+                        armor: Math.max(0, Math.round(toNumber(item.stats?.armor, 18))),
+                        piercing: Math.max(0, Math.round(toNumber(item.stats?.piercing, 18))),
+                    },
+                    notes: String(item.notes || '').trim(),
+                };
+            })
+        : [];
+    const feqById = new Map(foreignEquipment.map((f) => [f.id, f]));
 
     const markers = Array.isArray(parsed.markers)
         ? parsed.markers.map((m) => ({
@@ -1513,22 +1546,44 @@ export async function generateWarfareTheaterFromAI(app) {
             ? u.equipmentSlots
             : (type === 'army'
                 ? [
-                    { category: 'infantry', label: '步兵武器', blueprintId: '', required: 1000, equipped: 900 },
-                    { category: 'tank', label: '坦克装甲', blueprintId: '', required: 180, equipped: 150 },
+                    { category: 'infantry', slotKey: 'small_arms', label: '步兵轻武器', blueprintId: '', required: 1200, equipped: 1050 },
+                    { category: 'tank', slotKey: 'mbt', label: '主战坦克', blueprintId: '', required: 160, equipped: 140 },
+                    { category: 'tank', slotKey: 'ifv', label: '步战车 / 装甲车', blueprintId: '', required: 240, equipped: 210 },
+                    { category: 'infantry', slotKey: 'artillery', label: '火炮与火箭炮', blueprintId: '', required: 160, equipped: 145 },
+                    { category: 'tank', slotKey: 'aa', label: '野战防空系统', blueprintId: '', required: 60, equipped: 52 },
+                    { category: 'aircraft', slotKey: 'drone', label: '无人机 / 侦察支援', blueprintId: '', required: 40, equipped: 34 },
                 ]
-                : [{ category: type === 'navy' ? 'navy' : 'aircraft', label: type === 'navy' ? '舰艇' : '作战飞机', blueprintId: '', required: type === 'navy' ? 12 : 90, equipped: type === 'navy' ? 10 : 80 }]);
+                : (type === 'navy'
+                    ? [
+                        { category: 'navy', slotKey: 'capital', label: '主力舰 / 航母两栖', blueprintId: '', required: 3, equipped: 3 },
+                        { category: 'navy', slotKey: 'escort', label: '驱逐舰 / 护卫舰', blueprintId: '', required: 10, equipped: 9 },
+                        { category: 'navy', slotKey: 'sub', label: '潜艇 / 反潜编队', blueprintId: '', required: 5, equipped: 4 },
+                    ]
+                    : [{ category: 'aircraft', slotKey: 'fighter', label: '主力作战飞机', blueprintId: '', required: 60, equipped: 52 }]));
 
+        const countryStr = String(u?.country || (faction === 'self' ? (state.overview?.countryName || '本国') : '外军')).trim();
         const equipmentSlots = rawSlots.map((sl) => {
-            const cat = ['infantry', 'tank', 'navy', 'aircraft'].includes(sl?.category) ? sl.category : (type === 'navy' ? 'navy' : type === 'army' ? 'infantry' : 'aircraft');
+            const cat = validCats.has(sl?.category) ? sl.category : (type === 'navy' ? 'navy' : type === 'army' ? 'infantry' : 'aircraft');
             const validBp = sl?.blueprintId && bps.some((b) => b.id === sl.blueprintId)
                 ? sl.blueprintId
                 : (faction === 'self' ? (bps.find((b) => b.category === cat)?.id || '') : '');
-            const req = Math.max(1, Math.round(toNumber(sl?.required, cat === 'navy' ? 12 : cat === 'aircraft' ? 90 : cat === 'tank' ? 180 : 1000)));
+            const mappedFeqId = sl?.foreignEquipId && feqIdMap.has(String(sl.foreignEquipId))
+                ? feqIdMap.get(String(sl.foreignEquipId))
+                : '';
+            const validFeq = !validBp && faction !== 'self'
+                ? (mappedFeqId || foreignEquipment.find((f) => f.country === countryStr && f.category === cat)?.id || '')
+                : '';
+            const linkedBp = validBp ? bps.find((b) => b.id === validBp) : null;
+            const linkedFeq = validFeq ? feqById.get(validFeq) : null;
+            const req = Math.max(1, Math.round(toNumber(sl?.required, cat === 'navy' ? 8 : cat === 'aircraft' ? 48 : cat === 'tank' ? 160 : 1000)));
             const eq = clamp(Math.round(toNumber(sl?.equipped, Math.round(req * 0.9))), 0, req);
             return {
                 category: cat,
+                slotKey: String(sl?.slotKey || '').trim(),
                 label: sl?.label || ({ infantry: '步兵武器', tank: '坦克装甲', navy: '海军舰艇', aircraft: '航空飞机' }[cat]),
+                equipmentName: String(sl?.equipmentName || linkedFeq?.name || linkedBp?.name || '').trim(),
                 blueprintId: validBp,
+                foreignEquipId: validFeq,
                 required: req,
                 equipped: eq,
             };
@@ -1580,16 +1635,17 @@ export async function generateWarfareTheaterFromAI(app) {
         regions,
         markers,
         units,
+        foreignEquipment,
     };
 
     const selfCnt = units.filter((x) => x.faction === 'self').length;
     const otherCnt = units.length - selfCnt;
-    addHistoryLog(state, `AI 生成战区地图【${state.warfare.mapTitle}】与兵牌（我方 ${selfCnt} 支 / 外军 ${otherCnt} 支 / 区域 ${regions.length} 个）。`, 'military');
+    addHistoryLog(state, `AI 生成战区地图【${state.warfare.mapTitle}】与兵牌（我方 ${selfCnt} 支 / 外军 ${otherCnt} 支 / 区域 ${regions.length} 个 / 外军装备 ${foreignEquipment.length} 型）。`, 'military');
     saveChatState(state, { immediate: true });
     if (state.settings?.enabled) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
-    return { units, regions, markers };
+    return { units, regions, markers, foreignEquipment };
 }
 
 export async function resolveWarfareBattleFromAI(app) {
@@ -1604,7 +1660,11 @@ export async function resolveWarfareBattleFromAI(app) {
         const st = computeUnitCombatStats(u, state);
         const targetUnit = u.targetUnitId ? byId.get(u.targetUnitId) : null;
         const warnTxt = st.warnings.length ? `｜⚠惩罚：${st.warnings.join('、')}` : '｜状态良好';
-        return `- id="${u.id}" [${u.faction}/${u.type}] ${u.country}·${u.name}(${u.code})｜位置(${Math.round(u.x)},${Math.round(u.y)})｜指令:${u.order}${targetUnit ? `→目标:${targetUnit.name}` : (u.targetDesc ? `→${u.targetDesc}` : '')}｜战力:${st.combatPower}(攻${st.attack}/防${st.defense}/甲${st.armor}/穿${st.piercing})｜齐装:${st.equipFillPct}% 训练:${st.trainingPct}% 士气:${st.morale} 满编:${st.strengthPct}%${st.satBonusPct ? ` 天基+${st.satBonusPct}%` : ''}${warnTxt}`;
+        const equipBrief = (u.equipmentSlots || [])
+            .map((sl) => `${sl.equipmentName || sl.label}(${sl.equipped}/${sl.required})`)
+            .slice(0, 6)
+            .join('、');
+        return `- id="${u.id}" [${u.faction}/${u.type}] ${u.country}·${u.name}(${u.code})｜位置(${Math.round(u.x)},${Math.round(u.y)})｜指令:${u.order}${targetUnit ? `→目标:${targetUnit.name}` : (u.targetDesc ? `→${u.targetDesc}` : '')}｜战力:${st.combatPower}(攻${st.attack}/防${st.defense}/甲${st.armor}/穿${st.piercing})｜齐装:${st.equipFillPct}% 训练:${st.trainingPct}% 士气:${st.morale} 满编:${st.strengthPct}%${st.satBonusPct ? ` 天基+${st.satBonusPct}%` : ''}${equipBrief ? `｜装备:${equipBrief}` : ''}${warnTxt}`;
     }).join('\n');
 
     const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);

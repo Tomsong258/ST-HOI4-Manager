@@ -872,9 +872,10 @@ export function getEquipmentEraBaselineStats(equipmentLevel = '', unitType = 'ar
  */
 export function computeUnitCombatStats(unit, state) {
     const blueprints = state?.designer?.blueprints || [];
+    const foreignEquip = state?.warfare?.foreignEquipment || [];
     const slots = Array.isArray(unit?.equipmentSlots) ? unit.equipmentSlots : [];
 
-    // 1. Base stats from linked blueprints (average weighted) or fallback baseStats
+    // 1. Base stats from linked blueprints or foreignEquipment (average weighted) or fallback baseStats
     let rawAtk = 0;
     let rawDef = 0;
     let rawArm = 0;
@@ -889,12 +890,14 @@ export function computeUnitCombatStats(unit, state) {
         totalReq += req;
         totalEq += eq;
         const bp = sl.blueprintId ? blueprints.find((b) => b.id === sl.blueprintId) : null;
-        if (bp?.stats) {
+        const feq = (!bp && sl.foreignEquipId) ? foreignEquip.find((f) => f.id === sl.foreignEquipId) : null;
+        const eqSource = bp || feq;
+        if (eqSource?.stats) {
             const w = Math.max(1, req > 0 ? 1 : 1);
-            rawAtk += toNumber(bp.stats.attack, 0) * w;
-            rawDef += toNumber(bp.stats.defense, 0) * w;
-            rawArm += toNumber(bp.stats.armor, 0) * w;
-            rawPrc += toNumber(bp.stats.piercing, 0) * w;
+            rawAtk += toNumber(eqSource.stats.attack, 0) * w;
+            rawDef += toNumber(eqSource.stats.defense, 0) * w;
+            rawArm += toNumber(eqSource.stats.armor, 0) * w;
+            rawPrc += toNumber(eqSource.stats.piercing, 0) * w;
             bpWeight += w;
         }
     }
@@ -982,7 +985,19 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
     const country = state.overview?.countryName || state.settings?.countryName || '本国';
     const branches = state.military?.branches || [];
     const bps = state.designer?.blueprints || [];
-    const findBp = (cat) => bps.find((b) => b.category === cat) || null;
+    const findBp = (cat, keywords = [], fallbackAny = true) => {
+        if (keywords.length) {
+            const re = new RegExp(keywords.join('|'), 'i');
+            const byKw = bps.find((b) => (!cat || b.category === cat) && re.test(`${b.name || ''} ${b.notes || ''}`));
+            if (byKw) return byKw;
+            const anyKw = bps.find((b) => re.test(`${b.name || ''} ${b.notes || ''}`));
+            if (anyKw) return anyKw;
+        }
+        if (fallbackAny && cat) {
+            return bps.find((b) => b.category === cat) || null;
+        }
+        return null;
+    };
     const findBranch = (type) => branches.find((b) => b.type === type) || branches[0] || {};
 
     const armyBr = findBranch('army');
@@ -990,10 +1005,29 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
     const airBr = findBranch('air');
     const spaceBr = branches.find((b) => b.type === 'space');
 
-    const infBp = findBp('infantry');
-    const tankBp = findBp('tank');
-    const navyBp = findBp('navy');
-    const airBp = findBp('aircraft');
+    const infBp = findBp('infantry', ['步枪', '枪', '单兵', '轻武器']);
+    const artyBp = findBp('infantry', ['炮', '火箭', '榴弹', '迫击', '导弹']) || infBp;
+    const tankBp = findBp('tank', ['坦克', '主战', 'MBT']);
+    const ifvBp = findBp('tank', ['步战', '装甲', 'IFV', 'APC', '运兵']) || tankBp;
+    const aaBp = findBp('tank', ['防空', 'SAM', '高炮', '拦截']) || findBp('aircraft', ['防空', '拦截'], false) || tankBp;
+    const droneBp = findBp('aircraft', ['无人', '侦察', 'UAV', '电子战', '预警']) || findBp('aircraft');
+    const navyCapBp = findBp('navy', ['航母', '两栖', '战列', '主力']);
+    const navyEscBp = findBp('navy', ['驱逐', '护卫', '巡洋']) || navyCapBp;
+    const navySubBp = findBp('navy', ['潜艇', '核潜', '潜']) || navyEscBp;
+    const airFtrBp = findBp('aircraft', ['战斗', '制空', '歼', 'F-']);
+    const airStkBp = findBp('aircraft', ['轰炸', '攻击', '强击', '打击']) || airFtrBp;
+    const airSupBp = findBp('aircraft', ['预警', '加油', '运输', '侦察', '无人', '电子战']) || airFtrBp;
+
+    const mkSlot = (category, slotKey, label, bp, required, eqRatio = 0.92) => ({
+        category,
+        slotKey,
+        label,
+        equipmentName: bp?.name || '',
+        blueprintId: bp?.id || '',
+        foreignEquipId: '',
+        required,
+        equipped: Math.round(required * eqRatio),
+    });
 
     const makeUnit = (opts) => {
         const trMeta = TRAINING_COMBAT_MODS[opts.training] || TRAINING_COMBAT_MODS['基础训练'];
@@ -1037,8 +1071,12 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
             x: 240 + (i % 2) * 140,
             y: 190 + Math.floor(i / 2) * 160,
             equipmentSlots: [
-                { category: 'infantry', label: '步兵武器', blueprintId: infBp?.id || '', required: 1000, equipped: 920 },
-                { category: 'tank', label: '坦克装甲', blueprintId: tankBp?.id || '', required: 180, equipped: 150 },
+                mkSlot('infantry', 'small_arms', '步兵轻武器', infBp, 1200, 0.94),
+                mkSlot('tank', 'mbt', '主战坦克', tankBp, 160, 0.88),
+                mkSlot('tank', 'ifv', '步战车 / 装甲车', ifvBp, 260, 0.86),
+                mkSlot('infantry', 'artillery', '火炮与火箭炮', artyBp, 180, 0.9),
+                mkSlot('tank', 'aa', '野战防空系统', aaBp, 60, 0.85),
+                mkSlot('aircraft', 'drone', '无人机 / 侦察支援', droneBp, 48, 0.82),
             ],
         }));
     }
@@ -1055,7 +1093,10 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
             x: 470 + (i % 2) * 90,
             y: 150 + Math.floor(i / 2) * 180,
             equipmentSlots: [
-                { category: 'navy', label: '水面/水下舰艇', blueprintId: navyBp?.id || '', required: 12, equipped: 10 },
+                mkSlot('navy', 'capital', '主力舰 / 航母两栖', navyCapBp, 3, 1.0),
+                mkSlot('navy', 'escort', '驱逐舰 / 护卫舰', navyEscBp, 10, 0.9),
+                mkSlot('navy', 'sub', '潜艇 / 反潜编队', navySubBp, 5, 0.8),
+                mkSlot('aircraft', 'naval_air', '舰载机 / 海航支援', airFtrBp, 28, 0.86),
             ],
         }));
     }
@@ -1072,7 +1113,9 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
             x: 310 + (i % 2) * 150,
             y: 120 + Math.floor(i / 2) * 280,
             equipmentSlots: [
-                { category: 'aircraft', label: '各型作战飞机', blueprintId: airBp?.id || '', required: 90, equipped: 80 },
+                mkSlot('aircraft', 'fighter', '制空 / 多用途战机', airFtrBp, 54, 0.92),
+                mkSlot('aircraft', 'strike', '对地 / 对海打击机', airStkBp, 28, 0.86),
+                mkSlot('aircraft', 'awacs', '预警 / 电子战 / 无人机', airSupBp, 14, 0.85),
             ],
         }));
     }
@@ -1088,7 +1131,8 @@ export function buildDefaultSelfUnitsFromDomestic(state) {
             x: 380,
             y: 70,
             equipmentSlots: [
-                { category: 'aircraft', label: '天基飞行器/载荷', blueprintId: airBp?.id || '', required: 20, equipped: 20 },
+                mkSlot('aircraft', 'sat_recon', '天基侦察与通信载荷', airSupBp, 18, 1.0),
+                mkSlot('aircraft', 'orbital_ops', '轨道反导 / 支援飞行器', droneBp, 8, 0.9),
             ],
         }));
     }

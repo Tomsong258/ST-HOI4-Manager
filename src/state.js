@@ -178,7 +178,9 @@ export function createDefaultState() {
                 aircraft: 0,
             },
             units: [],
-            // unit: { id, name, code, country, faction: 'self'|'ally'|'overlord'|'rival'|'enemy', type: 'army'|'navy'|'air'|'space', personnel, training, trainingPct, morale, strengthPct, order, targetUnitId, targetX, targetY, targetDesc, x, y, notes, equipmentSlots: [{ category, label, blueprintId, required, equipped }], baseStats: { attack, defense, armor, piercing } }
+            // unit: { id, name, code, country, faction: 'self'|'ally'|'overlord'|'rival'|'enemy', type: 'army'|'navy'|'air'|'space', personnel, training, trainingPct, morale, strengthPct, order, targetUnitId, targetX, targetY, targetDesc, x, y, notes, equipmentSlots: [{ category, slotKey, label, equipmentName, blueprintId, foreignEquipId, required, equipped }], baseStats: { attack, defense, armor, piercing } }
+            foreignEquipment: [],
+            // [{ id, country, faction, category: 'infantry'|'tank'|'navy'|'aircraft', role, name, era, stats: { attack, defense, armor, piercing }, notes }]
             battleLog: [],
             // [{ id, date, title, summary, outcome }]
         },
@@ -276,6 +278,7 @@ export function normalizeState(raw) {
     if (!Array.isArray(merged.warfare.regions)) merged.warfare.regions = [];
     if (!Array.isArray(merged.warfare.markers)) merged.warfare.markers = [];
     if (!Array.isArray(merged.warfare.units)) merged.warfare.units = [];
+    if (!Array.isArray(merged.warfare.foreignEquipment)) merged.warfare.foreignEquipment = [];
     if (!Array.isArray(merged.warfare.battleLog)) merged.warfare.battleLog = [];
     if (!merged.warfare.stockpile || typeof merged.warfare.stockpile !== 'object') {
         merged.warfare.stockpile = { infantry: 0, tank: 0, navy: 0, aircraft: 0 };

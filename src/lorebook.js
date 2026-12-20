@@ -48,14 +48,19 @@ function buildLorebookSections(state) {
         ? `- 战区【${state.warfare?.mapTitle || '当前战区'}】区域控制：${warfareRegions.map((r) => `${r.name}[${r.owner}]`).join('、')}\n`
         : '';
     const spk = state.warfare?.stockpile || {};
+    const feqList = state.warfare?.foreignEquipment || [];
+    const feqLine = feqList.length
+        ? `- 外军已知装备型号：${[...new Set(feqList.map((f) => `${f.country}[${f.name}]`))].slice(0, 24).join('、')}\n`
+        : '';
     const stockpileLine = `- 军备库存：步兵武器 ${Math.round(spk.infantry || 0)}｜坦克装甲 ${Math.round(spk.tank || 0)}｜海军舰艇 ${Math.round(spk.navy || 0)}｜航空飞机 ${Math.round(spk.aircraft || 0)}\n`;
     const warfareMd = warfareUnits.length
-        ? `${warfareRegionLine}${stockpileLine}${warfareUnits.slice(0, 28).map((u) => {
+        ? `${warfareRegionLine}${stockpileLine}${feqLine}${warfareUnits.slice(0, 60).map((u) => {
             const st = computeUnitCombatStats(u, state);
             const warn = st.warnings.length ? ` ⚠${st.warnings.join('/')}` : '';
-            return `- [${u.faction}/${u.type}] ${u.country}·**${u.name}**(${u.code})｜战力 ${st.combatPower}｜齐装 ${st.equipFillPct}% / 训练 ${st.trainingPct}% / 士气 ${st.morale}｜指令:${u.order}${u.targetDesc ? `(${u.targetDesc})` : ''}${warn}`;
+            const eqNames = (u.equipmentSlots || []).map((s) => s.equipmentName).filter(Boolean).slice(0, 4).join('/');
+            return `- [${u.faction}/${u.type}] ${u.country}·**${u.name}**(${u.code})｜战力 ${st.combatPower}｜齐装 ${st.equipFillPct}% / 训练 ${st.trainingPct}% / 士气 ${st.morale}${eqNames ? `｜配装:${eqNames}` : ''}｜指令:${u.order}${u.targetDesc ? `(${u.targetDesc})` : ''}${warn}`;
         }).join('\n')}`
-        : `${warfareRegionLine}${stockpileLine}- 尚未生成战区兵牌`;
+        : `${warfareRegionLine}${stockpileLine}${feqLine}- 尚未生成战区兵牌`;
     const latestBattle = state.warfare?.battleLog?.[0];
     const battleMd = latestBattle ? `- 最近战报 [${latestBattle.date}] **${latestBattle.title}**（${latestBattle.outcome}）：${latestBattle.summary}` : '';
 
