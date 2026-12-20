@@ -65,6 +65,50 @@ export const CABINET_ROLES = [
 ];
 
 export const TRAINING_LEVELS = ['乌合之众', '基础训练', '训练有素', '精锐之师', '百战老兵'];
+
+export const TRAINING_COMBAT_MODS = {
+    '乌合之众': { pct: 20, mod: -0.30, moraleCap: 55 },
+    '基础训练': { pct: 45, mod: -0.15, moraleCap: 70 },
+    '训练有素': { pct: 70, mod: 0, moraleCap: 85 },
+    '精锐之师': { pct: 88, mod: 0.12, moraleCap: 95 },
+    '百战老兵': { pct: 100, mod: 0.25, moraleCap: 100 },
+};
+
+export const WARFARE_FACTIONS = {
+    self: { key: 'self', label: '我方', color: '#3f9d5f', bg: '#163523', border: '#6be093' },
+    ally: { key: 'ally', label: '盟友', color: '#4e8bc9', bg: '#172b42', border: '#87bef5' },
+    overlord: { key: 'overlord', label: '宗主国', color: '#a876c4', bg: '#2c1d38', border: '#d4a6f0' },
+    rival: { key: 'rival', label: '竞争国', color: '#d98a2b', bg: '#3a2610', border: '#f7b96b' },
+    enemy: { key: 'enemy', label: '敌对/交战', color: '#c93838', bg: '#3d1515', border: '#ff8585' },
+    neutral: { key: 'neutral', label: '中立', color: '#7f8ea3', bg: '#1f2630', border: '#aeb9c7' },
+};
+
+export const WARFARE_UNIT_TYPES = {
+    army: { key: 'army', label: '陆军集团军群', short: '陆', symbol: 'X', icon: 'fa-person-rifle', defaultEquipCat: 'infantry' },
+    navy: { key: 'navy', label: '海军舰队', short: '海', symbol: '⚓', icon: 'fa-ship', defaultEquipCat: 'navy' },
+    air: { key: 'air', label: '空军航空大队', short: '空', symbol: '✈', icon: 'fa-jet-fighter', defaultEquipCat: 'aircraft' },
+    space: { key: 'space', label: '太空军编队', short: '天', symbol: '✦', icon: 'fa-satellite', defaultEquipCat: 'aircraft' },
+};
+
+export const WARFARE_ORDERS = [
+    { key: 'garrison', label: '待命驻防', color: '#8ea0b5' },
+    { key: 'attack', label: '推进进攻', color: '#ff6b6b' },
+    { key: 'defend', label: '固守防线', color: '#4ecdc4' },
+    { key: 'flank', label: '侧翼迂回', color: '#f6ad55' },
+    { key: 'air_sup', label: '夺取制空 / 轰炸', color: '#63b3ed' },
+    { key: 'blockade', label: '海上封锁 / 登陆', color: '#7f9cf5' },
+    { key: 'support', label: '协同支援盟友', color: '#68d391' },
+    { key: 'train', label: '整训补员（恢复士气/训练）', color: '#d4a63a' },
+];
+
+export const TERRAIN_META = {
+    plains: { label: '平原', fill: '#263426', stroke: '#3c523c' },
+    forest: { label: '林地', fill: '#1c2f23', stroke: '#2f4d3a' },
+    mountain: { label: '山地', fill: '#35322e', stroke: '#544e47' },
+    desert: { label: '荒漠', fill: '#3d3423', stroke: '#5f5137' },
+    urban: { label: '城市/核心区', fill: '#31323b', stroke: '#56596a' },
+    sea: { label: '海域/航道', fill: '#132436', stroke: '#23415f' },
+};
 export const EQUIPMENT_LEVELS = [
     '古代 / 冷兵器时代',
     '前现代 / 火器时代',

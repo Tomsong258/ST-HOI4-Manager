@@ -13,7 +13,7 @@ import {
     SPACE_MILESTONE_DEFS,
     TRADE_LAWS,
 } from './constants.js';
-import { collectCountryPositiveBuffs, estimateEspionageSuccessPct, getAgencyTier, getEffectiveTotalResearchSlots, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier, getSpecialFacilityBonuses, getTotalResearchSpeedBonus } from './engine.js';
+import { collectCountryPositiveBuffs, computeUnitCombatStats, estimateEspionageSuccessPct, getAgencyTier, getEffectiveTotalResearchSlots, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier, getSpecialFacilityBonuses, getTotalResearchSpeedBonus } from './engine.js';
 import { getSTContext } from './state.js';
 
 function sanitizeName(name) {
@@ -42,6 +42,16 @@ function buildLorebookSections(state) {
     const bpMd = (state.designer?.blueprints || [])
         .map((bp) => `- **${bp.name}** [${bp.category}]：${(bp.modules || []).map((m) => `${m.slot}=${m.name}`).join(' / ')}`)
         .join('\n') || '- 暂无自定义装备图纸';
+    const warfareUnits = state.warfare?.units || [];
+    const warfareMd = warfareUnits.length
+        ? warfareUnits.slice(0, 28).map((u) => {
+            const st = computeUnitCombatStats(u, state);
+            const warn = st.warnings.length ? ` ⚠${st.warnings.join('/')}` : '';
+            return `- [${u.faction}/${u.type}] ${u.country}·**${u.name}**(${u.code})｜战力 ${st.combatPower}｜齐装 ${st.equipFillPct}% / 训练 ${st.trainingPct}% / 士气 ${st.morale}｜指令:${u.order}${u.targetDesc ? `(${u.targetDesc})` : ''}${warn}`;
+        }).join('\n')
+        : '- 尚未生成战区兵牌';
+    const latestBattle = state.warfare?.battleLog?.[0];
+    const battleMd = latestBattle ? `- 最近战报 [${latestBattle.date}] **${latestBattle.title}**（${latestBattle.outcome}）：${latestBattle.summary}` : '';
 
     const activeTech = (state.research?.active || [])
         .map((t) => `- ${t.name}（${Math.round(t.progressDays || 0)}/${t.totalDays} 天）${t.desc ? `：${t.desc}` : ''}`)
@@ -157,7 +167,7 @@ function buildLorebookSections(state) {
             keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '战区', '舰队', '导弹', '核武', '核弹', '装备', '战争', '打仗', '进攻', '防空', '增兵', '演习'],
             constant: allConstant,
             order: 93,
-            content: `# 军事力量、装备与核武储备\n## 各军种编制\n${branchesMd}\n\n## 高级军备\n${advMd}\n\n## 核武储备\n- 状态：${state.military?.nukes?.status || '未知'}｜弹头数：${state.military?.nukes?.warheads ?? 0}\n- 制裁状态：${state.military?.nukes?.sanctioned ? `遭到严厉国际制裁（${state.military.nukes.sanctionNote || '核扩散'}）` : '无'}\n\n## 自定义装备图纸\n${bpMd}`,
+            content: `# 军事力量、装备与核武储备\n## 各军种编制\n${branchesMd}\n\n## 高级军备\n${advMd}\n\n## 核武储备\n- 状态：${state.military?.nukes?.status || '未知'}｜弹头数：${state.military?.nukes?.warheads ?? 0}\n- 制裁状态：${state.military?.nukes?.sanctioned ? `遭到严厉国际制裁（${state.military.nukes.sanctionNote || '核扩散'}）` : '无'}\n\n## 自定义装备图纸\n${bpMd}\n\n## 战区态势与兵牌编制（交战面板）\n${warfareMd}${battleMd ? `\n${battleMd}` : ''}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.research,

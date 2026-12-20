@@ -4,7 +4,15 @@
 
 import { callLLM, parseJsonFromLLM } from './api.js';
 import { CABINET_ROLES } from './constants.js';
-import { advanceDays, applySocialRiftChange, recomputeFocusAvailability, syncDefconWithTension } from './engine.js';
+import {
+    advanceDays,
+    applySocialRiftChange,
+    computeUnitCombatStats,
+    getEquipmentEraBaselineStats,
+    recomputeFocusAvailability,
+    syncDefconWithTension,
+    syncUnitTrainingLabel,
+} from './engine.js';
 import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
     buildAcquisitionsPrompts,
@@ -20,6 +28,8 @@ import {
     buildSpecialProjectsPrompts,
     buildTechTreePrompts,
     buildTurnUpdatePrompts,
+    buildWarfareBattlePrompts,
+    buildWarfareGeneratePrompts,
     buildWorldNewsPrompts,
     resolvePromptWithOverride,
 } from './prompts.js';
@@ -1388,4 +1398,251 @@ export async function generateMiosFromAI(app) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return added;
+}
+
+export async function generateWarfareTheaterFromAI(app) {
+    const state = app.state;
+    const defaults = buildWarfareGeneratePrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.warfare, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    if (!Array.isArray(parsed.units) || parsed.units.length === 0) {
+        throw new Error('AI 未返回有效的兵牌单位数组');
+    }
+
+    const validOwners = new Set(['self', 'ally', 'overlord', 'rival', 'enemy', 'neutral']);
+    const validTerrains = new Set(['plains', 'forest', 'mountain', 'desert', 'urban', 'sea']);
+    const validFactions = new Set(['self', 'ally', 'overlord', 'rival', 'enemy']);
+    const validTypes = new Set(['army', 'navy', 'air', 'space']);
+    const validOrders = new Set(['garrison', 'attack', 'defend', 'flank', 'air_sup', 'blockade', 'support', 'train']);
+    const bps = state.designer?.blueprints || [];
+
+    const regions = Array.isArray(parsed.regions)
+        ? parsed.regions.map((r, i) => ({
+            id: String(r?.id || uid(`reg_${i}`)),
+            name: r?.name || `战区 ${i + 1}`,
+            owner: validOwners.has(r?.owner) ? r.owner : 'neutral',
+            terrain: validTerrains.has(r?.terrain) ? r.terrain : 'plains',
+            points: String(r?.points || '').trim(),
+            labelX: clamp(toNumber(r?.labelX, 200 + (i % 4) * 200), 40, 960),
+            labelY: clamp(toNumber(r?.labelY, 150 + Math.floor(i / 4) * 180), 30, 570),
+        })).filter((r) => r.points)
+        : [];
+
+    const markers = Array.isArray(parsed.markers)
+        ? parsed.markers.map((m) => ({
+            id: uid('mk'),
+            name: m?.name || '据点',
+            type: ['capital', 'port', 'base', 'chokepoint'].includes(m?.type) ? m.type : 'base',
+            x: clamp(toNumber(m?.x, 500), 20, 980),
+            y: clamp(toNumber(m?.y, 300), 20, 580),
+        }))
+        : [];
+
+    const units = parsed.units.map((u, i) => {
+        const type = validTypes.has(u?.type) ? u.type : 'army';
+        const faction = validFactions.has(u?.faction) ? u.faction : 'self';
+        const rawSlots = Array.isArray(u?.equipmentSlots) && u.equipmentSlots.length
+            ? u.equipmentSlots
+            : (type === 'army'
+                ? [
+                    { category: 'infantry', label: '步兵武器', blueprintId: '', required: 1000, equipped: 900 },
+                    { category: 'tank', label: '坦克装甲', blueprintId: '', required: 180, equipped: 150 },
+                ]
+                : [{ category: type === 'navy' ? 'navy' : 'aircraft', label: type === 'navy' ? '舰艇' : '作战飞机', blueprintId: '', required: type === 'navy' ? 12 : 90, equipped: type === 'navy' ? 10 : 80 }]);
+
+        const equipmentSlots = rawSlots.map((sl) => {
+            const cat = ['infantry', 'tank', 'navy', 'aircraft'].includes(sl?.category) ? sl.category : (type === 'navy' ? 'navy' : type === 'army' ? 'infantry' : 'aircraft');
+            const validBp = sl?.blueprintId && bps.some((b) => b.id === sl.blueprintId)
+                ? sl.blueprintId
+                : (faction === 'self' ? (bps.find((b) => b.category === cat)?.id || '') : '');
+            const req = Math.max(1, Math.round(toNumber(sl?.required, cat === 'navy' ? 12 : cat === 'aircraft' ? 90 : cat === 'tank' ? 180 : 1000)));
+            const eq = clamp(Math.round(toNumber(sl?.equipped, Math.round(req * 0.9))), 0, req);
+            return {
+                category: cat,
+                label: sl?.label || ({ infantry: '步兵武器', tank: '坦克装甲', navy: '海军舰艇', aircraft: '航空飞机' }[cat]),
+                blueprintId: validBp,
+                required: req,
+                equipped: eq,
+            };
+        });
+
+        const baseStats = u?.baseStats && (toNumber(u.baseStats.attack) > 0 || toNumber(u.baseStats.defense) > 0)
+            ? {
+                attack: Math.max(1, Math.round(toNumber(u.baseStats.attack, 30))),
+                defense: Math.max(1, Math.round(toNumber(u.baseStats.defense, 25))),
+                armor: Math.max(0, Math.round(toNumber(u.baseStats.armor, 20))),
+                piercing: Math.max(0, Math.round(toNumber(u.baseStats.piercing, 20))),
+            }
+            : getEquipmentEraBaselineStats(u?.equipmentLevel || '', type);
+
+        const unit = {
+            id: uid('unit'),
+            name: u?.name || `部队 ${i + 1}`,
+            code: String(u?.code || (type === 'army' ? `A${i + 1}` : type === 'navy' ? `N${i + 1}` : `F${i + 1}`)).slice(0, 8),
+            country: u?.country || (faction === 'self' ? (state.overview?.countryName || '本国') : '外军'),
+            faction,
+            type,
+            personnel: u?.personnel || '',
+            training: u?.training || '训练有素',
+            trainingPct: clamp(Math.round(toNumber(u?.trainingPct, 70)), 0, 100),
+            morale: clamp(Math.round(toNumber(u?.morale, 80)), 0, 100),
+            strengthPct: clamp(Math.round(toNumber(u?.strengthPct, 100)), 1, 100),
+            equipmentLevel: u?.equipmentLevel || '',
+            order: validOrders.has(u?.order) ? u.order : 'garrison',
+            targetUnitId: '',
+            targetX: null,
+            targetY: null,
+            targetDesc: u?.targetDesc || '',
+            x: clamp(toNumber(u?.x, 120 + (i % 6) * 140), 36, 964),
+            y: clamp(toNumber(u?.y, 100 + Math.floor(i / 6) * 120), 36, 564),
+            notes: u?.notes || '',
+            equipmentSlots,
+            baseStats,
+        };
+        if (u?.trainingPct === undefined) syncUnitTrainingLabel(unit);
+        return unit;
+    });
+
+    createSnapshot(state, 'AI 生成战区地图与兵牌前');
+    state.warfare = {
+        ...state.warfare,
+        mapTitle: parsed.mapTitle || '当前战区态势图',
+        mapWidth: 1000,
+        mapHeight: 600,
+        regions,
+        markers,
+        units,
+    };
+
+    const selfCnt = units.filter((x) => x.faction === 'self').length;
+    const otherCnt = units.length - selfCnt;
+    addHistoryLog(state, `AI 生成战区地图【${state.warfare.mapTitle}】与兵牌（我方 ${selfCnt} 支 / 外军 ${otherCnt} 支 / 区域 ${regions.length} 个）。`, 'military');
+    saveChatState(state, { immediate: true });
+    if (state.settings?.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return { units, regions, markers };
+}
+
+export async function resolveWarfareBattleFromAI(app) {
+    const state = app.state;
+    const units = state.warfare?.units || [];
+    if (units.length === 0) {
+        throw new Error('当前战区尚无任何单位，请先生成编制或手动添加兵牌');
+    }
+
+    const byId = new Map(units.map((u) => [u.id, u]));
+    const unitSummaries = units.map((u) => {
+        const st = computeUnitCombatStats(u, state);
+        const targetUnit = u.targetUnitId ? byId.get(u.targetUnitId) : null;
+        const warnTxt = st.warnings.length ? `｜⚠惩罚：${st.warnings.join('、')}` : '｜状态良好';
+        return `- id="${u.id}" [${u.faction}/${u.type}] ${u.country}·${u.name}(${u.code})｜位置(${Math.round(u.x)},${Math.round(u.y)})｜指令:${u.order}${targetUnit ? `→目标:${targetUnit.name}` : (u.targetDesc ? `→${u.targetDesc}` : '')}｜战力:${st.combatPower}(攻${st.attack}/防${st.defense}/甲${st.armor}/穿${st.piercing})｜齐装:${st.equipFillPct}% 训练:${st.trainingPct}% 士气:${st.morale} 满编:${st.strengthPct}%${st.satBonusPct ? ` 天基+${st.satBonusPct}%` : ''}${warnTxt}`;
+    }).join('\n');
+
+    const chatContextText = getRecentChatContext(state.settings?.contextMessages ?? 10);
+    const defaults = buildWarfareBattlePrompts({ state, unitSummaries, chatContextText });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.warfareBattle, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        UNITS: unitSummaries,
+        CHAT: chatContextText,
+    });
+
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+
+    createSnapshot(state, '战局推演前');
+
+    const validOrders = new Set(['garrison', 'attack', 'defend', 'flank', 'air_sup', 'blockade', 'support', 'train']);
+    if (Array.isArray(parsed.unitUpdates)) {
+        for (const upd of parsed.unitUpdates) {
+            const unit = units.find((x) => x.id === upd.unitId || x.name === upd.name);
+            if (!unit) continue;
+            if (toNumber(upd.strengthDelta, 0) !== 0) {
+                unit.strengthPct = clamp(Math.round(toNumber(unit.strengthPct, 100) + toNumber(upd.strengthDelta, 0)), 1, 100);
+            }
+            if (toNumber(upd.moraleDelta, 0) !== 0) {
+                unit.morale = clamp(Math.round(toNumber(unit.morale, 80) + toNumber(upd.moraleDelta, 0)), 0, 100);
+            }
+            const lossPct = clamp(toNumber(upd.equipLossPct, 0), 0, 80);
+            if (lossPct > 0 && Array.isArray(unit.equipmentSlots)) {
+                for (const sl of unit.equipmentSlots) {
+                    const loss = Math.round(toNumber(sl.equipped, 0) * (lossPct / 100));
+                    sl.equipped = Math.max(0, Math.round(toNumber(sl.equipped, 0)) - loss);
+                }
+            }
+            if (upd.newOrder && validOrders.has(upd.newOrder)) unit.order = upd.newOrder;
+            if (upd.x !== null && upd.x !== undefined && Number.isFinite(Number(upd.x))) unit.x = clamp(Number(upd.x), 36, 964);
+            if (upd.y !== null && upd.y !== undefined && Number.isFinite(Number(upd.y))) unit.y = clamp(Number(upd.y), 36, 564);
+            if (upd.note) unit.notes = upd.note;
+        }
+    }
+
+    const validOwners = new Set(['self', 'ally', 'overlord', 'rival', 'enemy', 'neutral']);
+    if (Array.isArray(parsed.regionUpdates)) {
+        for (const ru of parsed.regionUpdates) {
+            const reg = (state.warfare.regions || []).find((r) => r.name === ru.regionName);
+            if (reg && validOwners.has(ru.newOwner)) reg.owner = ru.newOwner;
+        }
+    }
+
+    if (toNumber(parsed.worldTensionDelta, 0) !== 0) {
+        state.diplomacy.worldTension = clamp(toNumber(state.diplomacy.worldTension, 25) + toNumber(parsed.worldTensionDelta, 0), 0, 100);
+        syncDefconWithTension(state);
+    }
+    if (toNumber(parsed.stabilityDelta, 0) !== 0) {
+        state.overview.stability = clamp(toNumber(state.overview.stability, 50) + toNumber(parsed.stabilityDelta, 0), 0, 100);
+    }
+    if (toNumber(parsed.warSupportDelta, 0) !== 0) {
+        state.overview.warSupport = clamp(toNumber(state.overview.warSupport, 50) + toNumber(parsed.warSupportDelta, 0), 0, 100);
+    }
+
+    const report = {
+        id: uid('btl'),
+        date: state.overview?.date || state.settings?.scenarioDate || '',
+        title: parsed.title || '战区交战推演报告',
+        outcome: parsed.outcome || 'stalemate',
+        summary: parsed.summary || '',
+    };
+    if (!Array.isArray(state.warfare.battleLog)) state.warfare.battleLog = [];
+    state.warfare.battleLog.unshift(report);
+    if (state.warfare.battleLog.length > 20) state.warfare.battleLog = state.warfare.battleLog.slice(0, 20);
+
+    if (parsed.newsHeadline && typeof parsed.newsHeadline === 'object' && parsed.newsHeadline.headline) {
+        if (!Array.isArray(state.worldNews)) state.worldNews = [];
+        const nh = parsed.newsHeadline;
+        state.worldNews.unshift({
+            id: uid('news'),
+            date: report.date,
+            headline: nh.headline,
+            source: nh.source || '战地快讯',
+            subhead: nh.subhead || '',
+            body: nh.body || '',
+            reactions: nh.reactions || '',
+            category: nh.category || '军事',
+            pinned: false,
+        });
+    }
+
+    addHistoryLog(state, `战局推演【${report.title}】：${report.summary.slice(0, 120)}`, 'military');
+    saveChatState(state, { immediate: true });
+    if (state.settings?.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return report;
 }

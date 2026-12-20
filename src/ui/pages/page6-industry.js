@@ -15,7 +15,7 @@ export function renderPage6Industry(container, app) {
     container.innerHTML = `
         <div class="hoi4m-page-head">
             <h2><i class="fa-solid fa-city"></i> 民用工程、超级工程与军工生产</h2>
-            <p class="hoi4m-muted">直接联动页面 3 的可用民工/军工总数、页面 7 的装备图纸与页面 3 的军工巨头天赋树；随时间推进自动结算进度、产出与巨头经验。</p>
+            <p class="hoi4m-muted">直接联动页面 3 的可用民工/军工总数、页面 8 的装备图纸与页面 3 的军工巨头天赋树；随时间推进自动结算进度、产出（自动入库交战面板）与巨头经验。</p>
         </div>
 
         <div class="hoi4m-grid-2">

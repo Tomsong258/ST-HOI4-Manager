@@ -266,7 +266,10 @@ export function renderPage3Domestic(container, app) {
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-shield-halved"></i> 3. 军事力量</h3>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-branch">+ 添加军种/战区</button>
+                <div class="hoi4m-inline-group">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-p3-go-warfare"><i class="fa-solid fa-crosshairs"></i> 前往交战面板</button>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-branch">+ 添加军种/战区</button>
+                </div>
             </div>
             <div class="hoi4m-list">
                 ${(state.military.branches || []).map((b, i) => `
@@ -328,7 +331,7 @@ export function renderPage3Domestic(container, app) {
             </div>
         </section>
 
-        <!-- 4. 科研项目（与页面 6 科技树联动） -->
+        <!-- 4. 科研项目（与页面 7 科技树联动） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-flask"></i> 4. 科研项目 <span class="hoi4m-badge ${usedSlots > effectiveSlots ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 ${usedSlots} / ${effectiveSlots}${facBonus.extraResearchSlots > 0 ? `（基础 ${baseSlots} + 设施 ${facBonus.extraResearchSlots}）` : ''}</span> <span class="hoi4m-badge hoi4m-badge-ok">总速度 +${resBonus}%</span></h3>
@@ -909,6 +912,7 @@ export function renderPage3Domestic(container, app) {
     });
     container.querySelector('#hoi4m-p3-go-dip')?.addEventListener('click', () => app.navigate('diplomacy'));
     container.querySelector('#hoi4m-p3-go-dip-card')?.addEventListener('click', () => app.navigate('diplomacy'));
+    container.querySelector('#hoi4m-p3-go-warfare')?.addEventListener('click', () => app.navigate('warfare'));
     container.querySelector('#hoi4m-p3-go-focus')?.addEventListener('click', () => app.navigate('focus'));
     container.querySelector('#hoi4m-p3-go-tech')?.addEventListener('click', () => app.navigate('techtree'));
 

@@ -632,6 +632,65 @@
 .hoi4m-insp-body { padding: 12px; display: flex; flex-direction: column; gap: 7px; }
 .hoi4m-insp-body h4 { margin: 0 0 4px; color: var(--hoi4m-accent); font-size: 14px; }
 
+/* Warfare Tactical Map & Counters */
+.hoi4m-warfare-layout {
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    gap: 10px;
+    min-height: 520px;
+}
+.hoi4m-warfare-canvas-wrap {
+    position: relative;
+    border-radius: 8px;
+    border: 1px solid var(--hoi4m-border);
+    background: #0d1722;
+    overflow: hidden;
+    min-height: 520px;
+}
+.hoi4m-warfare-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    user-select: none;
+}
+.hoi4m-warfare-svg:active { cursor: grabbing; }
+.hoi4m-warfare-inspector {
+    border-radius: 8px;
+    border: 1px solid var(--hoi4m-border);
+    background: var(--hoi4m-bg-card);
+    overflow-y: auto;
+    max-height: 560px;
+}
+.hoi4m-wf-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    font-size: 11px;
+    color: var(--hoi4m-muted);
+}
+.hoi4m-wf-legend i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: -3px;
+}
+.hoi4m-wf-counter:hover rect:first-child {
+    filter: brightness(1.18);
+}
+.hoi4m-wf-roster-row {
+    padding: 6px 8px;
+    border-radius: 5px;
+    background: rgba(15, 20, 28, 0.55);
+    border: 1px solid rgba(48, 60, 77, 0.7);
+}
+.hoi4m-wf-roster-row.is-selected {
+    border-color: var(--hoi4m-accent);
+    background: rgba(212, 166, 58, 0.14);
+}
+
 /* Toasts & Dialogs */
 #hoi4m-toast-container {
     position: fixed;

@@ -159,6 +159,25 @@ export function createDefaultState() {
             blueprints: [],
             // blueprint: { id, name, category: 'infantry'|'tank'|'navy'|'aircraft', modules: [{ slot, name, desc }], stats: { attack, defense, armor, piercing, icCost, productionSpeed }, notes }
         },
+        warfare: {
+            mapTitle: '当前战区态势图',
+            mapWidth: 1000,
+            mapHeight: 600,
+            regions: [],
+            // region: { id, name, owner: 'self'|'ally'|'overlord'|'rival'|'enemy'|'neutral', terrain: 'plains'|'forest'|'mountain'|'desert'|'urban'|'sea', points: 'x,y ...', labelX, labelY }
+            markers: [],
+            // marker: { id, name, type: 'capital'|'port'|'base'|'chokepoint', x, y }
+            stockpile: {
+                infantry: 0,
+                tank: 0,
+                navy: 0,
+                aircraft: 0,
+            },
+            units: [],
+            // unit: { id, name, code, country, faction: 'self'|'ally'|'overlord'|'rival'|'enemy', type: 'army'|'navy'|'air'|'space', personnel, training, trainingPct, morale, strengthPct, order, targetUnitId, targetX, targetY, targetDesc, x, y, notes, equipmentSlots: [{ category, label, blueprintId, required, equipped }], baseStats: { attack, defense, armor, piercing } }
+            battleLog: [],
+            // [{ id, date, title, summary, outcome }]
+        },
         industry: {
             megaprojectProposals: [], // AI-generated bespoke megaproject proposals
             civilianProjects: [],
@@ -247,6 +266,14 @@ export function normalizeState(raw) {
     }
     if (!merged.focusTree.nodes) merged.focusTree.nodes = [];
     if (!merged.focusTree.hiddenNodes) merged.focusTree.hiddenNodes = [];
+    if (!merged.warfare || typeof merged.warfare !== 'object') merged.warfare = createDefaultState().warfare;
+    if (!Array.isArray(merged.warfare.regions)) merged.warfare.regions = [];
+    if (!Array.isArray(merged.warfare.markers)) merged.warfare.markers = [];
+    if (!Array.isArray(merged.warfare.units)) merged.warfare.units = [];
+    if (!Array.isArray(merged.warfare.battleLog)) merged.warfare.battleLog = [];
+    if (!merged.warfare.stockpile || typeof merged.warfare.stockpile !== 'object') {
+        merged.warfare.stockpile = { infantry: 0, tank: 0, navy: 0, aircraft: 0 };
+    }
     if (!Array.isArray(merged.snapshots)) merged.snapshots = [];
     if (!Array.isArray(merged.historyLog)) merged.historyLog = [];
     return merged;

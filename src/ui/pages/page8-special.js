@@ -27,7 +27,7 @@ export function renderPage8Special(container, app) {
         <div class="hoi4m-page-head hoi4m-flex-between">
             <div>
                 <h2><i class="fa-solid fa-atom"></i> 特殊计划与实验设施（诸神黄昏风格）</h2>
-                <p class="hoi4m-muted">建造实验设施占用页面 8 的民用工厂余额并每日产出突破点；特殊计划分“理论立项 → 原型试制 → 定型列装”三阶段，原型阶段由 AI 自行推演事故/泄密等随机事件。</p>
+                <p class="hoi4m-muted">建造实验设施占用页面 9 的民用工厂余额并每日产出突破点；特殊计划分“理论立项 → 原型试制 → 定型列装”三阶段，原型阶段由 AI 自行推演事故/泄密等随机事件。</p>
             </div>
             <div class="hoi4m-inline-group">
                 <span class="hoi4m-badge hoi4m-badge-accent">突破点数 ${Math.round(sp.breakthroughPoints || 0)}</span>
@@ -72,7 +72,7 @@ export function renderPage8Special(container, app) {
                         </div>
                         <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
                     </div>`;
-                }).join('') || '<p class="hoi4m-muted">暂无实验设施，点击右上四个按钮即可开工建造（占用页面 8 的民用工厂余额）。</p>'}
+                }).join('') || '<p class="hoi4m-muted">暂无实验设施，点击右上四个按钮即可开工建造（占用页面 9 的民用工厂余额）。</p>'}
             </div>
         </section>
 

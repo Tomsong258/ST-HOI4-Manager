@@ -19,6 +19,8 @@ import {
     buildSpecialProjectsPrompts,
     buildTechTreePrompts,
     buildTurnUpdatePrompts,
+    buildWarfareBattlePrompts,
+    buildWarfareGeneratePrompts,
     buildWorldNewsPrompts,
 } from '../../prompts.js';
 import { createSnapshot, restoreSnapshot } from '../../state.js';
@@ -153,6 +155,8 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('news', '世界新闻', state.customPrompts)}
                     ${renderPromptTab('cabinetPool', '内阁备选', state.customPrompts)}
                     ${renderPromptTab('mios', '军工巨头', state.customPrompts)}
+                    ${renderPromptTab('warfare', '战区兵牌', state.customPrompts)}
+                    ${renderPromptTab('warfareBattle', '战局推演', state.customPrompts)}
                 </div>
                 <div class="hoi4m-prompt-box" id="hoi4m-prompt-preview-wrap">
                     <div class="hoi4m-card-head" style="margin-bottom:4px;">
@@ -233,6 +237,8 @@ export function renderPage2Settings(container, app) {
         if (tab === 'news') return buildWorldNewsPrompts({ state, chatContextText });
         if (tab === 'cabinetPool') return buildCabinetPoolPrompts({ state });
         if (tab === 'mios') return buildMiosPrompts({ state });
+        if (tab === 'warfare') return buildWarfareGeneratePrompts({ state });
+        if (tab === 'warfareBattle') return buildWarfareBattlePrompts({ state, unitSummaries: '（在交战面板点击推演时会注入实时硬公式战力）', chatContextText });
         return buildInitCountryPrompts({
             countryName: s.countryName || '（未填写国家名）',
             scenarioDate: s.scenarioDate || '2026-01-01',

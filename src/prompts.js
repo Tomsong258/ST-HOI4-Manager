@@ -56,9 +56,9 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 本次开局填表请一次性完整生成以下 **3 大模块**：
 1. **页面 3「国内现状」**：overview（含 3~5 个国家精神）、laws、economy、military（各军种/高级军备/核武）、research（科研槽与在研/已掌握代表科技）、espionage（机构 1~5 级）、issues、cabinet（完整 9 人含三军总司令专属特性）、mios（**5 个**不同领域军工巨头）、以及 **1 个正在进行中的 currentFocus**。
 2. **页面 4「国际外交」**：diplomacy（worldTension、overlords 宗主国、allies、rivals、atWar、organizations、sanctions、treaties；完全主权国家 overlords 留空数组 []，如受驻军/安保条约主导则填写对应宗主国对象）。
-3. **页面 6「初版科技树」**：techTree（按当前剧本时代设计 **10 个科技分支 branches × 每类 5 代 nodes，共 50 个简洁节点**；如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！节点字段保持简洁避免超长截断）。
+3. **页面 7「初版科技树」**：techTree（按当前剧本时代设计 **10 个科技分支 branches × 每类 5 代 nodes，共 50 个简洁节点**；如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！节点字段保持简洁避免超长截断）。
 
-（完整约 40 个节点的国策树会在页面 5「国策树」单独生成。）`;
+（完整约 40 个节点的国策树会在页面 6「国策树」单独生成。）`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -203,9 +203,9 @@ export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, 
 请严格遵循以下规则：
 1. 【基准锁定】你必须以【当前国家状态摘要】（上一轮已写入世界书的全部既有数据）作为唯一基准进行增量推演，绝不可无视、遗忘或擅自推翻既有数值与设定。
 2. 【增量更新】仅根据【最近聊天记录】中新发生的剧情事实，输出发生变化的状态字段（Delta / 新增 / 移除）；聊天未提及的模块一律填 0、null 或空数组，保持原样。
-3. 【全 13 页分工协作（勿重复结算本地硬公式）】
-   - 本地硬公式自动按 daysPassed 结算：日期推进、页面 5 国策进度、页面 6 科技树进度与解锁、页面 3 临时科研与情报机构升级、页面 8 工业建造与军工产线产出及巨头经验、页面 9 太空任务进度、页面 10 实验设施与特殊计划进度、页面 11 决议读条完成效果、页面 12 组织月收益与私人控制力增长。
-   - 由你根据剧情增量更新：页面 2（daysPassed/DEFCON 建议）、页面 3（概览/精神/法令/工厂/GDP/增速/债务/新军备/核武/可用间谍/敌方行动/国内问题）、页面 4（全球紧张度/宗主国/盟友/对手/交战/国际组织/制裁/条约）、页面 5（社会撕裂度/隐藏危机国策触发）、页面 9（突发大量发射或反卫星打击时的在轨卫星变动）、页面 10（突破点奖惩/原型试制事件）、页面 12（剧情导致的私人资金奖惩）、页面 13（世界新闻头版快讯）。
+3. 【全 14 页分工协作（勿重复结算本地硬公式）】
+   - 本地硬公式自动按 daysPassed 结算：日期推进、页面 5 交战面板整训部队士气/训练恢复、页面 6 国策进度、页面 7 科技树进度与解锁、页面 3 临时科研与情报机构升级、页面 9 工业建造与军工产线产出（自动注入武器库存）及巨头经验、页面 10 太空任务进度、页面 11 实验设施与特殊计划进度、页面 12 决议读条完成效果、页面 13 组织月收益与私人控制力增长。
+   - 由你根据剧情增量更新：页面 2（daysPassed/DEFCON 建议）、页面 3（概览/精神/法令/工厂/GDP/增速/债务/新军备/核武/可用间谍/敌方行动/国内问题）、页面 4（全球紧张度/宗主国/盟友/对手/交战/国际组织/制裁/条约）、页面 5（重大战况可用交战面板专属“AI 推演当前战局”，或简单写入 summary）、页面 6（社会撕裂度/隐藏危机国策触发）、页面 10（突发大量发射或反卫星打击时的在轨卫星变动）、页面 11（突破点奖惩/原型试制事件）、页面 13（剧情导致的私人资金奖惩）、页面 14（世界新闻头版快讯）。
 4. 【特殊计划原型推演】若状态摘要中有特殊计划处于“原型试制”阶段，请视剧情合理推演试验进展、突破、泄密或事故（写入 specialPrototypeOutcome）。
 5. 【全球头条与剧变触发】若聊天中发生值得载入史册的重大事件，可填写 newsHeadline 生成一条头版新闻（否则填 null）；若发生核打击、政变、重大战争爆发等剧变，可将 triggerHiddenFocus 设为 true 并说明原因（隐藏国策仅作为约 10 个危机补充节点，不会作废已完成国策及其加成）。
 6. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
@@ -634,7 +634,7 @@ export function buildDecisionsPrompts({ state }) {
         .join('\n') || '- 无';
 
     const systemPrompt = `你是《钢铁雄心4》国家决议（Decisions）设计师。
-请结合目标国家当前剧本时间、社会撕裂度、面临的国内问题以及**页面 11 中已有的决议清单**，设计 4~5 条可供玩家花费政治点数（PP）读条执行的专属国家决议。
+请结合目标国家当前剧本时间、社会撕裂度、面临的国内问题以及**页面 12 中已有的决议清单**，设计 4~5 条可供玩家花费政治点数（PP）读条执行的专属国家决议。
 严格要求：
 - 不要与下方“当前已有决议”重复或雷同，应补充具有国家特色与当前局势针对性的新决议！
 - 严格返回合法 JSON 对象，不要附加解释文字。
@@ -645,7 +645,7 @@ export function buildDecisionsPrompts({ state }) {
 社会撕裂度：${rift}%
 当前国内问题：${issues}
 ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
-【页面 11 当前已有决议（请避免重复）】
+【页面 12 当前已有决议（请避免重复）】
 ${existingDecisions}
 
 请严格按以下 JSON 格式返回：
@@ -843,7 +843,7 @@ ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
 - 正在研究：${page3Active}
 - 已掌握代表科技：${page3Done}
 
-【页面 6 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
+【页面 7 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
 ${existingTree}
 
 严格按以下 JSON 格式返回（10 个 branches × 各 5 代 = 50 个 nodes）：
@@ -972,6 +972,161 @@ ${existingMios}
     }
   ]
 }`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildWarfareGeneratePrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+    const defcon = state.settings?.defconLevel || 5;
+    const branchesBrief = (state.military?.branches || [])
+        .map((b) => `- [${b.type}] ${b.name}｜兵力：${b.personnel || '未知'}｜训练：${b.training || '基础训练'}｜装备水平：${b.equipmentLevel || '未知'}｜编制：${b.composition || '无'}`)
+        .join('\n') || '- 无';
+    const bpBrief = (state.designer?.blueprints || [])
+        .map((bp) => `- id="${bp.id}" [${bp.category}] ${bp.name}（攻${bp.stats?.attack ?? 0}/防${bp.stats?.defense ?? 0}/甲${bp.stats?.armor ?? 0}/穿${bp.stats?.piercing ?? 0}）`)
+        .join('\n') || '- 暂无自定义装备图纸（blueprintId 可留空，由系统按时代水平推算）';
+    const overlords = (state.diplomacy?.overlords || []).map((x) => `${x.name}(${x.controlLevel || '宗主'})`).join('、') || '无';
+    const allies = (state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无';
+    const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无';
+    const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无';
+    const hasSpace = (state.military?.branches || []).some((b) => b.type === 'space' && b.composition && b.composition.trim() !== '无' && b.equipmentLevel !== '无');
+
+    const systemPrompt = `你是《钢铁雄心4》战区态势地图与兵牌编制总参谋。
+请根据当前国家、剧本时间、页面 3 军事力量、页面 8 装备图纸与页面 4 国际外交关系，设计一份**简易 SVG 战略态势地图（1000×600 画布）**以及**可下达指令的多方兵牌单位 JSON**。
+严格要求：
+- 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
+- **地图区域（regions）**：生成 7~12 个多边形区域，精确使用 1000×600 坐标系，用 points="x1,y1 x2,y2 ..." 勾勒出贴合地缘大势的简易战区轮廓（涵盖陆地、海域/海峡/航道），并标出 labelX / labelY。owner 只能取 self | ally | overlord | rival | enemy | neutral；terrain 只能取 plains | forest | mountain | desert | urban | sea。
+- **关键地标（markers）**：生成 4~8 个首都、军港、空军基地或海峡咽喉（type: capital | port | base | chokepoint）。
+- **兵牌单位（units）数量与阵营要求**：
+  - **我方（faction: "self"）**：请生成 **4 个陆军集团军群（army）+ 4 支海军舰队（navy）+ 4 个空军航空大队（air）**${hasSpace ? ' + 1 个太空军编队（space）' : ''}！务必对齐页面 3 各军种训练水平（training）与装备时代水平（equipmentLevel）。若页面 8 已有对应图纸，请在 equipmentSlots[].blueprintId 中精确填入对应 id！
+  - **盟友与宗主国（faction: "ally" / "overlord"）**：为在场的盟友国与宗主国各生成 1~3 支代表性单位。
+  - **竞争国（faction: "rival"）**：为在场的竞争国各生成 2~4 支代表性单位。
+  - **敌对/交战国（faction: "enemy"）**：为在场的交战国各生成 3~6 支代表性单位。
+- **装备数量（equipmentSlots）与初期状态**：
+  - army 建议配 2 槽：infantry（required 约 800~1200）+ tank（required 约 120~260）；navy 配 1 槽 navy（required 约 8~16 艘）；air 配 1 槽 aircraft（required 约 60~140 架）；space 配 1 槽 aircraft。
+  - equipped 按国情填写（工业强国 85%~100%，欠发达/被制裁/持久战国家 55%~85%），营造真实的缺装/满装取舍。
+- 每个单位的 (x, y) 必须摆放在其阵营对应区域内（陆军放陆地、海军放海域/港口，相互错开至少 55px 避免重叠）。`;
+
+    const userPrompt = `目标国家：${country}｜剧本时间：${date}｜DEFCON ${defcon}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+【页面 3 军事力量】
+${branchesBrief}
+
+【页面 8 装备设计图纸（可供 blueprintId 绑定）】
+${bpBrief}
+
+【页面 4 在场外交关系】
+- 宗主国 (overlord)：${overlords}
+- 盟友 (ally)：${allies}
+- 竞争国 (rival)：${rivals}
+- 交战国 (enemy)：${atWar}
+
+严格按以下 JSON 格式返回：
+{
+  "mapTitle": "战区态势图标题（如 西太平洋战略态势图）",
+  "regions": [
+    {
+      "id": "r1",
+      "name": "区域名",
+      "owner": "self|ally|overlord|rival|enemy|neutral",
+      "terrain": "plains|forest|mountain|desert|urban|sea",
+      "points": "60,80 340,70 360,320 80,340",
+      "labelX": 200,
+      "labelY": 200
+    }
+  ],
+  "markers": [
+    { "name": "首都/军港/海峡", "type": "capital|port|base|chokepoint", "x": 180, "y": 210 }
+  ],
+  "units": [
+    {
+      "name": "单位完整名称（如 北方第1集团军群 / 美军第7舰队）",
+      "code": "兵牌简称(2~6字符，如 AG-1 / 7F)",
+      "country": "所属国家",
+      "faction": "self|ally|overlord|rival|enemy",
+      "type": "army|navy|air|space",
+      "personnel": "兵力规模描述",
+      "training": "乌合之众|基础训练|训练有素|精锐之师|百战老兵",
+      "trainingPct": 75,
+      "morale": 85,
+      "strengthPct": 100,
+      "equipmentLevel": "对应时代装备描述",
+      "order": "garrison|attack|defend|flank|air_sup|blockade|support|train",
+      "targetDesc": "当前任务目标说明",
+      "x": 220,
+      "y": 220,
+      "notes": "驻地与编制特点",
+      "equipmentSlots": [
+        { "category": "infantry", "label": "步兵武器", "blueprintId": "", "required": 1000, "equipped": 920 },
+        { "category": "tank", "label": "坦克装甲", "blueprintId": "", "required": 180, "equipped": 150 }
+      ],
+      "baseStats": { "attack": 32, "defense": 28, "armor": 40, "piercing": 36 }
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildWarfareBattlePrompts({ state, unitSummaries, chatContextText }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const defcon = state.settings?.defconLevel || 5;
+    const commanders = (state.cabinet || [])
+        .filter((c) => ['army_chief', 'navy_chief', 'air_chief'].includes(c.roleKey) && c.name)
+        .map((c) => `- ${c.roleTitle} ${c.name}：${c.specialTrait || c.positiveTrait || '无特性'}`)
+        .join('\n') || '- 暂无在任三军总司令';
+    const regionsBrief = (state.warfare?.regions || [])
+        .map((r) => `- ${r.name}（控制方：${r.owner}｜地形：${r.terrain}）`)
+        .join('\n') || '- 暂无';
+
+    const systemPrompt = `你是《钢铁雄心4》风格的战区总参谋与战局仲裁官。
+请严格遵循以下裁决原则：
+1. 【硬公式战力基准】每个单位括号中的有效战力、攻击、防御、齐装率惩罚、训练度惩罚、士气惩罚与卫星情报协同加成均由本地系统严格计算。缺装严重或训练/士气低落的部队在进攻与防御中必须付出明显更高的伤亡与装备损失！
+2. 【合理推演】综合兵力位置、地形、作战指令（order）、三军总司令专属特性、DEFCON 档位与近期聊天剧情，裁决本轮军事交战或对峙的战果。若所有单位都在驻防/整训且无敌对行动，则按低烈度摩擦/整训备战结算。
+3. 严格返回合法 JSON 对象，不要附加任何解释文字。`;
+
+    const userPrompt = `焦点国家：${country}｜日期：${date}｜DEFCON ${defcon}
+
+【在任三军统帅专属特性】
+${commanders}
+
+【当前战区控制情况】
+${regionsBrief}
+
+【全部参战/在场单位（含本地硬公式计算的有效数值与惩罚）】
+${unitSummaries}
+
+${chatContextText ? `【最近聊天剧情参考】\n${chatContextText}\n` : ''}
+请严格按以下 JSON 格式返回：
+{
+  "title": "本轮战报标题（如 东海制海权争夺战 / 边境整训态势）",
+  "outcome": "victory|advantage|stalemate|setback|defeat",
+  "summary": "100~220 字战局推演战报，重点体现装备齐装率、训练度/士气与指挥决策如何影响胜负",
+  "unitUpdates": [
+    {
+      "unitId": "精确对应的单位 id",
+      "name": "单位名",
+      "strengthDelta": -6,
+      "moraleDelta": -4,
+      "equipLossPct": 5,
+      "newOrder": null,
+      "x": null,
+      "y": null,
+      "note": "本轮受损或战功简述"
+    }
+  ],
+  "regionUpdates": [
+    { "regionName": "区域名", "newOwner": "self|ally|overlord|rival|enemy|neutral" }
+  ],
+  "worldTensionDelta": 0,
+  "stabilityDelta": 0,
+  "warSupportDelta": 0,
+  "newsHeadline": null
+}
+注：newsHeadline 如发生重大战役可填 { "headline": "标题", "source": "战地快讯", "subhead": "导语", "body": "正文", "reactions": "国际反应", "category": "军事" }，否则填 null。`;
 
     return { systemPrompt, userPrompt };
 }

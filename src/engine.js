@@ -4,7 +4,7 @@
  * MIO XP/level-up, and social rift / civil war thresholds.
  */
 
-import { AGENCY_LEVEL_DEFS } from './constants.js';
+import { AGENCY_LEVEL_DEFS, TRAINING_COMBAT_MODS } from './constants.js';
 import { addDaysToDate, clamp, toNumber, uid } from './utils/dom.js';
 import { addHistoryLog } from './state.js';
 
@@ -729,6 +729,11 @@ export function advanceDays(state, rawDays) {
         if (producedNow > 0) {
             line.unitProgress -= producedNow;
             line.totalProduced = toNumber(line.totalProduced, 0) + producedNow;
+            // Feed finished equipment directly into the warfare stockpile
+            const cat = line.category || bp?.category || '';
+            if (cat && state.warfare?.stockpile && cat in state.warfare.stockpile) {
+                state.warfare.stockpile[cat] = toNumber(state.warfare.stockpile[cat], 0) + producedNow;
+            }
             summary.producedItems.push(`${line.blueprintName || bp?.name || '装备'} ×${producedNow}`);
         }
         if (mio) {
@@ -792,5 +797,318 @@ export function advanceDays(state, rawDays) {
         }
     }
 
+    // 7.5 Warfare units daily training & morale recovery for units on 'train' or 'garrison' orders
+    if (Array.isArray(state.warfare?.units) && days > 0) {
+        for (const u of state.warfare.units) {
+            if (u.faction !== 'self') continue;
+            if (u.order === 'train') {
+                u.trainingPct = clamp(toNumber(u.trainingPct, 60) + days * 0.45, 0, 100);
+                u.morale = clamp(toNumber(u.morale, 70) + days * 0.6, 0, 100);
+                u.strengthPct = clamp(toNumber(u.strengthPct, 100) + days * 0.35, 10, 100);
+                syncUnitTrainingLabel(u);
+            } else if (u.order === 'garrison' || u.order === 'defend') {
+                const cap = (TRAINING_COMBAT_MODS[u.training] || TRAINING_COMBAT_MODS['基础训练']).moraleCap;
+                if (toNumber(u.morale, 70) < cap) {
+                    u.morale = clamp(toNumber(u.morale, 70) + days * 0.25, 0, cap);
+                }
+            }
+        }
+    }
+
     return summary;
+}
+
+export function syncUnitTrainingLabel(unit) {
+    const pct = clamp(toNumber(unit?.trainingPct, 50), 0, 100);
+    if (pct >= 94) unit.training = '百战老兵';
+    else if (pct >= 80) unit.training = '精锐之师';
+    else if (pct >= 60) unit.training = '训练有素';
+    else if (pct >= 35) unit.training = '基础训练';
+    else unit.training = '乌合之众';
+    return unit.training;
+}
+
+export function getEquipmentEraBaselineStats(equipmentLevel = '', unitType = 'army') {
+    const lvl = String(equipmentLevel || '');
+    let tierMult = 1.0;
+    if (/古代|冷兵器/.test(lvl)) tierMult = 0.28;
+    else if (/前现代|火器/.test(lvl)) tierMult = 0.42;
+    else if (/一战/.test(lvl)) tierMult = 0.56;
+    else if (/二战/.test(lvl)) tierMult = 0.72;
+    else if (/冷战/.test(lvl)) tierMult = 0.88;
+    else if (/信息化/.test(lvl)) tierMult = 1.08;
+    else if (/无人化/.test(lvl)) tierMult = 1.28;
+    else if (/太空|科幻/.test(lvl)) tierMult = 1.55;
+
+    const base = {
+        army: { attack: 28, defense: 26, armor: 32, piercing: 30 },
+        navy: { attack: 62, defense: 58, armor: 52, piercing: 60 },
+        air: { attack: 55, defense: 36, armor: 16, piercing: 48 },
+        space: { attack: 72, defense: 50, armor: 42, piercing: 75 },
+    }[unitType] || { attack: 25, defense: 22, armor: 20, piercing: 20 };
+
+    return {
+        attack: Math.round(base.attack * tierMult),
+        defense: Math.round(base.defense * tierMult),
+        armor: Math.round(base.armor * tierMult),
+        piercing: Math.round(base.piercing * tierMult),
+    };
+}
+
+/**
+ * Deterministic HOI4-style unit combat calculator:
+ * - Base stats derive from linked Page 8 Equipment Blueprints (or unit baseStats / era baseline)
+ * - Equipment fill penalty: missing weapons severely reduce combat effectiveness
+ * - Training level penalty: low training lowers morale cap & combat power
+ * - Morale penalty: low morale degrades combat power
+ * - Satellite intel synergy bonus applies to self units
+ */
+export function computeUnitCombatStats(unit, state) {
+    const blueprints = state?.designer?.blueprints || [];
+    const slots = Array.isArray(unit?.equipmentSlots) ? unit.equipmentSlots : [];
+
+    // 1. Base stats from linked blueprints (average weighted) or fallback baseStats
+    let rawAtk = 0;
+    let rawDef = 0;
+    let rawArm = 0;
+    let rawPrc = 0;
+    let bpWeight = 0;
+    let totalReq = 0;
+    let totalEq = 0;
+
+    for (const sl of slots) {
+        const req = Math.max(0, Math.round(toNumber(sl.required, 0)));
+        const eq = Math.max(0, Math.min(req, Math.round(toNumber(sl.equipped, 0))));
+        totalReq += req;
+        totalEq += eq;
+        const bp = sl.blueprintId ? blueprints.find((b) => b.id === sl.blueprintId) : null;
+        if (bp?.stats) {
+            const w = Math.max(1, req > 0 ? 1 : 1);
+            rawAtk += toNumber(bp.stats.attack, 0) * w;
+            rawDef += toNumber(bp.stats.defense, 0) * w;
+            rawArm += toNumber(bp.stats.armor, 0) * w;
+            rawPrc += toNumber(bp.stats.piercing, 0) * w;
+            bpWeight += w;
+        }
+    }
+
+    const baseFallback = unit?.baseStats && (unit.baseStats.attack || unit.baseStats.defense)
+        ? unit.baseStats
+        : getEquipmentEraBaselineStats(unit?.equipmentLevel || '', unit?.type || 'army');
+
+    const baseAttack = bpWeight > 0 ? rawAtk / bpWeight : toNumber(baseFallback.attack, 20);
+    const baseDefense = bpWeight > 0 ? rawDef / bpWeight : toNumber(baseFallback.defense, 18);
+    const baseArmor = bpWeight > 0 ? rawArm / bpWeight : toNumber(baseFallback.armor, 15);
+    const basePiercing = bpWeight > 0 ? rawPrc / bpWeight : toNumber(baseFallback.piercing, 15);
+
+    // 2. Equipment fulfillment ratio & penalty (0% -> -75%, 100% -> 0%)
+    const equipFillPct = totalReq > 0 ? clamp(Math.round((totalEq / totalReq) * 100), 0, 100) : 100;
+    const equipMult = totalReq > 0 ? clamp(0.25 + (totalEq / totalReq) * 0.75, 0.25, 1.0) : 1.0;
+    const equipPenaltyPct = Math.round((equipMult - 1) * 100); // negative or 0
+
+    // 3. Training modifier & morale penalty
+    const trMeta = TRAINING_COMBAT_MODS[unit?.training] || TRAINING_COMBAT_MODS['基础训练'];
+    const trainingPct = clamp(toNumber(unit?.trainingPct, trMeta.pct), 0, 100);
+    const trainingMult = clamp(1 + (trainingPct - 70) * 0.0085, 0.65, 1.30);
+    const trainingModPct = Math.round((trainingMult - 1) * 100);
+
+    const morale = clamp(toNumber(unit?.morale, trMeta.moraleCap), 0, 100);
+    const moraleMult = morale >= 70
+        ? clamp(1 + (morale - 70) * 0.0033, 1.0, 1.10)
+        : clamp(0.55 + (morale / 70) * 0.45, 0.55, 1.0);
+    const moraleModPct = Math.round((moraleMult - 1) * 100);
+
+    // 4. Unit strength factor
+    const strengthPct = clamp(toNumber(unit?.strengthPct, 100), 1, 100);
+    const strengthMult = clamp(0.3 + (strengthPct / 100) * 0.7, 0.3, 1.0);
+
+    // 5. Satellite intel synergy bonus (for self units; also allies when shareIntelWithAllies is enabled!)
+    let satBonusPct = 0;
+    if (state?.space?.unlocked || state?.space?.forceUnlocked) {
+        const satTier = getSatelliteIntelTier(state.space.satellitesInOrbit || 0, Boolean(state.space.shareIntelWithAllies));
+        if (unit?.faction === 'self' || (unit?.faction === 'ally' && state.space.shareIntelWithAllies)) {
+            satBonusPct = satTier.militaryBonusPct;
+        }
+    }
+    const satMult = 1 + satBonusPct / 100;
+
+    const totalMult = equipMult * trainingMult * moraleMult * strengthMult * satMult;
+    const attack = Math.round(baseAttack * totalMult);
+    const defense = Math.round(baseDefense * totalMult);
+    const armor = Math.round(baseArmor * equipMult);
+    const piercing = Math.round(basePiercing * equipMult);
+    const combatPower = Math.round((attack * 0.45 + defense * 0.35 + armor * 0.1 + piercing * 0.1) * 10);
+
+    const warnings = [];
+    if (equipFillPct < 90) warnings.push(`缺装 ${100 - equipFillPct}%（战力 ${equipPenaltyPct}%）`);
+    if (trainingPct < 60) warnings.push(`训练不足（战力 ${trainingModPct}%）`);
+    if (morale < 60) warnings.push(`士气低落（战力 ${moraleModPct}%）`);
+    if (strengthPct < 70) warnings.push(`建制受损（满编 ${Math.round(strengthPct)}%）`);
+
+    return {
+        attack,
+        defense,
+        armor,
+        piercing,
+        combatPower,
+        equipFillPct,
+        equipPenaltyPct,
+        totalReq,
+        totalEq,
+        trainingPct: Math.round(trainingPct),
+        trainingModPct,
+        morale: Math.round(morale),
+        moraleModPct,
+        moraleCap: trMeta.moraleCap,
+        strengthPct: Math.round(strengthPct),
+        satBonusPct,
+        totalMultPct: Math.round(totalMult * 100),
+        warnings,
+    };
+}
+
+/**
+ * Generates baseline self units from Page 3 military branches and Page 8 blueprints:
+ * 4 Army Groups, 4 Fleets, 4 Air Wings (+1 Space Squadron if non-'无').
+ */
+export function buildDefaultSelfUnitsFromDomestic(state) {
+    const country = state.overview?.countryName || state.settings?.countryName || '本国';
+    const branches = state.military?.branches || [];
+    const bps = state.designer?.blueprints || [];
+    const findBp = (cat) => bps.find((b) => b.category === cat) || null;
+    const findBranch = (type) => branches.find((b) => b.type === type) || branches[0] || {};
+
+    const armyBr = findBranch('army');
+    const navyBr = findBranch('navy');
+    const airBr = findBranch('air');
+    const spaceBr = branches.find((b) => b.type === 'space');
+
+    const infBp = findBp('infantry');
+    const tankBp = findBp('tank');
+    const navyBp = findBp('navy');
+    const airBp = findBp('aircraft');
+
+    const makeUnit = (opts) => {
+        const trMeta = TRAINING_COMBAT_MODS[opts.training] || TRAINING_COMBAT_MODS['基础训练'];
+        return {
+            id: uid('unit'),
+            name: opts.name,
+            code: opts.code,
+            country,
+            faction: 'self',
+            type: opts.type,
+            personnel: opts.personnel || '',
+            training: opts.training || '基础训练',
+            trainingPct: trMeta.pct,
+            morale: trMeta.moraleCap,
+            strengthPct: 100,
+            equipmentLevel: opts.equipmentLevel || '',
+            order: opts.order || 'garrison',
+            targetUnitId: '',
+            targetX: null,
+            targetY: null,
+            targetDesc: '',
+            x: opts.x,
+            y: opts.y,
+            notes: opts.notes || '',
+            equipmentSlots: opts.equipmentSlots,
+            baseStats: getEquipmentEraBaselineStats(opts.equipmentLevel || '', opts.type),
+        };
+    };
+
+    const units = [];
+    const directions = ['北方', '东方', '南方', '西方'];
+    for (let i = 0; i < 4; i++) {
+        units.push(makeUnit({
+            name: `${directions[i]}第${i + 1}集团军群`,
+            code: `AG-${i + 1}`,
+            type: 'army',
+            training: armyBr.training || '训练有素',
+            equipmentLevel: armyBr.equipmentLevel || '',
+            personnel: armyBr.personnel ? `约 1/4（${armyBr.personnel}）` : '10万人',
+            order: 'garrison',
+            x: 240 + (i % 2) * 140,
+            y: 190 + Math.floor(i / 2) * 160,
+            equipmentSlots: [
+                { category: 'infantry', label: '步兵武器', blueprintId: infBp?.id || '', required: 1000, equipped: 920 },
+                { category: 'tank', label: '坦克装甲', blueprintId: tankBp?.id || '', required: 180, equipped: 150 },
+            ],
+        }));
+    }
+    const fleetNames = ['第1远洋主力舰队', '第2北海/北洋舰队', '第3近海防御舰队', '第4潜艇巡弋编队'];
+    for (let i = 0; i < 4; i++) {
+        units.push(makeUnit({
+            name: fleetNames[i],
+            code: `FL-${i + 1}`,
+            type: 'navy',
+            training: navyBr.training || '训练有素',
+            equipmentLevel: navyBr.equipmentLevel || '',
+            personnel: navyBr.personnel ? `约 1/4（${navyBr.personnel}）` : '主力舰艇编队',
+            order: i === 0 ? 'blockade' : 'garrison',
+            x: 470 + (i % 2) * 90,
+            y: 150 + Math.floor(i / 2) * 180,
+            equipmentSlots: [
+                { category: 'navy', label: '水面/水下舰艇', blueprintId: navyBp?.id || '', required: 12, equipped: 10 },
+            ],
+        }));
+    }
+    const airNames = ['第1制空战斗机大队', '第2远程打击航空大队', '第3战术支援航空大队', '第4预警侦察航空大队'];
+    for (let i = 0; i < 4; i++) {
+        units.push(makeUnit({
+            name: airNames[i],
+            code: `AW-${i + 1}`,
+            type: 'air',
+            training: airBr.training || '训练有素',
+            equipmentLevel: airBr.equipmentLevel || '',
+            personnel: airBr.personnel ? `约 1/4（${airBr.personnel}）` : '战机中队',
+            order: i === 0 ? 'air_sup' : 'garrison',
+            x: 310 + (i % 2) * 150,
+            y: 120 + Math.floor(i / 2) * 280,
+            equipmentSlots: [
+                { category: 'aircraft', label: '各型作战飞机', blueprintId: airBp?.id || '', required: 90, equipped: 80 },
+            ],
+        }));
+    }
+    if (spaceBr && spaceBr.composition && spaceBr.composition.trim() !== '无' && spaceBr.equipmentLevel !== '无') {
+        units.push(makeUnit({
+            name: '天基联合支援编队',
+            code: 'SP-1',
+            type: 'space',
+            training: spaceBr.training || '精锐之师',
+            equipmentLevel: spaceBr.equipmentLevel || '',
+            personnel: spaceBr.personnel || '天基态势组',
+            order: 'support',
+            x: 380,
+            y: 70,
+            equipmentSlots: [
+                { category: 'aircraft', label: '天基飞行器/载荷', blueprintId: airBp?.id || '', required: 20, equipped: 20 },
+            ],
+        }));
+    }
+    return units;
+}
+
+export function resupplySelfUnitsFromStockpile(state) {
+    if (!state.warfare?.stockpile || !Array.isArray(state.warfare?.units)) return { suppliedCount: 0, details: [] };
+    let suppliedCount = 0;
+    const detailMap = {};
+    for (const u of state.warfare.units) {
+        if (u.faction !== 'self') continue;
+        for (const sl of (u.equipmentSlots || [])) {
+            const cat = sl.category;
+            if (!cat || !(cat in state.warfare.stockpile)) continue;
+            const need = Math.max(0, Math.round(toNumber(sl.required, 0)) - Math.round(toNumber(sl.equipped, 0)));
+            const avail = Math.max(0, Math.round(toNumber(state.warfare.stockpile[cat], 0)));
+            const move = Math.min(need, avail);
+            if (move > 0) {
+                sl.equipped = Math.round(toNumber(sl.equipped, 0)) + move;
+                state.warfare.stockpile[cat] = avail - move;
+                suppliedCount += move;
+                detailMap[cat] = (detailMap[cat] || 0) + move;
+            }
+        }
+    }
+    const labels = { infantry: '步兵武器', tank: '坦克装甲', navy: '海军舰艇', aircraft: '航空飞机' };
+    const details = Object.entries(detailMap).map(([k, v]) => `${labels[k] || k} +${v}`);
+    return { suppliedCount, details };
 }
