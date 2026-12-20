@@ -2,7 +2,7 @@
  * Page 6: Civilian Factory Construction, Megaprojects & Military Production Lines
  */
 
-import { generateMegaprojectsFromAI } from '../../actions.js';
+import { generateCivilianBuildingsFromAI, generateMegaprojectsFromAI } from '../../actions.js';
 import { CIVILIAN_BUILDING_PRESETS, MEGAPROJECT_PRESETS } from '../../constants.js';
 import { getFactoryUsage, getMioModifier } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
@@ -11,6 +11,8 @@ import { deepClone, escapeHtml, showToast, toNumber, uid } from '../../utils/dom
 export function renderPage6Industry(container, app) {
     const state = app.state;
     const usage = getFactoryUsage(state);
+    const hasCustomCiv = Array.isArray(state.industry.civilianBuildingPresets) && state.industry.civilianBuildingPresets.length > 0;
+    const civPresets = hasCustomCiv ? state.industry.civilianBuildingPresets : CIVILIAN_BUILDING_PRESETS;
 
     container.innerHTML = `
         <div class="hoi4m-page-head">
@@ -40,11 +42,17 @@ export function renderPage6Industry(container, app) {
         <!-- 常规民用建筑立项 -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-building"></i> 常规民用建筑扩建</h3>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建自定义民用工程</button>
+                <h3><i class="fa-solid fa-building"></i> 常规民用建筑扩建 ${hasCustomCiv ? '<span class="hoi4m-badge hoi4m-badge-accent">AI 时代定制</span>' : '<span class="hoi4m-badge">2020 现代默认</span>'}</h3>
+                <div class="hoi4m-inline-group">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-ind-ai-civ">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI 适配本时代建筑
+                    </button>
+                    ${hasCustomCiv ? `<button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-reset-civ">恢复 2020 现代默认</button>` : ''}
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-ind-add-civ">+ 新建自定义民用工程</button>
+                </div>
             </div>
             <div class="hoi4m-grid-3">
-                ${CIVILIAN_BUILDING_PRESETS.map((b, i) => `
+                ${civPresets.map((b, i) => `
                     <div class="hoi4m-subcard hoi4m-mega-card">
                         <strong>${escapeHtml(b.name)}</strong>
                         <small class="hoi4m-muted">占民工 ${b.civFactories} ｜ 工期 ${b.totalDays} 天</small>
@@ -162,9 +170,33 @@ export function renderPage6Industry(container, app) {
         </section>
     `;
 
+    container.querySelector('#hoi4m-ind-ai-civ')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 适配中...';
+        try {
+            const list = await generateCivilianBuildingsFromAI(app);
+            showToast(`已生成 ${list.length} 项适配本时代的常规民用建筑！`, 'success');
+            renderPage6Industry(container, app);
+        } catch (err) {
+            showToast(`生成失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelector('#hoi4m-ind-reset-civ')?.addEventListener('click', () => {
+        state.industry.civilianBuildingPresets = null;
+        app.saveState({ immediate: true });
+        showToast('已恢复 2020 现代默认建筑列表', 'info');
+        renderPage6Industry(container, app);
+    });
+
     container.querySelectorAll('[data-start-civbuild]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const b = deepClone(CIVILIAN_BUILDING_PRESETS[Number(btn.dataset.startCivbuild)]);
+            const b = deepClone(civPresets[Number(btn.dataset.startCivbuild)]);
             if (!b) return;
             state.industry.civilianProjects.unshift({
                 id: uid('proj'),

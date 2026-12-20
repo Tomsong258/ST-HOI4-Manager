@@ -506,11 +506,12 @@ export const AGENCY_LEVEL_DEFS = {
 };
 
 export const ESPIONAGE_OPERATION_TYPES = [
-    { key: '保护政要', label: '保护政要 / 反渗透', minLevel: 1 },
+    { key: '保护政要', label: '保护政要 / 反渗透（本国默认Lv.1）', minLevel: 1, domesticDefault: true },
+    { key: '镇压抵抗', label: '镇压抵抗 / 肃清内鬼（本国默认Lv.1）', minLevel: 1, domesticDefault: true },
     { key: '基础打探', label: '基础打探 / 情报收集', minLevel: 1 },
     { key: '调查动向', label: '调查军队 / 民间动向', minLevel: 2 },
     { key: '偷取科技', label: '偷取科技 / 工业机密', minLevel: 3 },
-    { key: '意识形态渗透', label: '提升意识形态支持率', minLevel: 3 },
+    { key: '意识形态渗透', label: '提升意识形态支持率（本国默认Lv.1）', minLevel: 3, domesticDefault: true },
     { key: '破坏暗杀', label: '暗战破坏 / 国家级网络战', minLevel: 4 },
     { key: '政变斩首', label: '政变策动 / 定点斩首', minLevel: 5 },
 ];

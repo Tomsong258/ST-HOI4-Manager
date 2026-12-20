@@ -117,6 +117,7 @@ export function createDefaultState() {
                 targetLevel: 2,
             },
             operations: [], // [{ id, target, type: 'steal_tech'|'recon'|'ideology'|'protect_vip'|'sabotage', spyCount, status, progressDays, totalDays, note }]
+            foreignAgencies: [], // [{ id, country, relation, agencyName, level: 1-5, note }]
         },
         diplomacy: {
             worldTension: 25, // 0 - 100
@@ -180,6 +181,7 @@ export function createDefaultState() {
             // [{ id, date, title, summary, outcome }]
         },
         industry: {
+            civilianBuildingPresets: null, // Optional AI era-adapted regular civilian building presets
             megaprojectProposals: [], // AI-generated bespoke megaproject proposals
             civilianProjects: [],
             // { id, name, type: 'civilian'|'megaproject', civFactories, ppCost, totalDays, progressDays, status: 'active'|'completed', buff, notes }
@@ -267,6 +269,7 @@ export function normalizeState(raw) {
     }
     if (!merged.focusTree.nodes) merged.focusTree.nodes = [];
     if (!merged.focusTree.hiddenNodes) merged.focusTree.hiddenNodes = [];
+    if (!Array.isArray(merged.espionage.foreignAgencies)) merged.espionage.foreignAgencies = [];
     if (!merged.warfare || typeof merged.warfare !== 'object') merged.warfare = createDefaultState().warfare;
     if (!Array.isArray(merged.warfare.regions)) merged.warfare.regions = [];
     if (!Array.isArray(merged.warfare.markers)) merged.warfare.markers = [];

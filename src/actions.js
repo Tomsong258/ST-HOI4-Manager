@@ -17,8 +17,10 @@ import { buildCompactStateSummary, syncStateToLorebook } from './lorebook.js';
 import {
     buildAcquisitionsPrompts,
     buildCabinetPoolPrompts,
+    buildCivilianBuildingsPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
+    buildEspionagePrompts,
     buildExtendTechTreePrompts,
     buildFocusTreePrompts,
     buildInitCountryPrompts,
@@ -1659,4 +1661,82 @@ export async function resolveWarfareBattleFromAI(app) {
         try { await syncStateToLorebook(state); } catch { /* ignore */ }
     }
     return report;
+}
+
+export async function generateCivilianBuildingsFromAI(app) {
+    const state = app.state;
+    const defaults = buildCivilianBuildingsPrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.civilianBuildings, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    const list = Array.isArray(parsed.buildings) ? parsed.buildings : [];
+    if (!list.length) throw new Error('AI 未返回有效的常规民用建筑列表');
+
+    const mapped = list.map((b, i) => ({
+        name: b.name || `时代建筑 ${i + 1}`,
+        type: 'civilian',
+        civFactories: Math.max(1, Math.round(toNumber(b.civFactories, 12))),
+        ppCost: 0,
+        totalDays: Math.max(15, Math.round(toNumber(b.totalDays, 120))),
+        buff: b.buff || '',
+        rewardCivDelta: Math.round(toNumber(b.rewardCivDelta, 0)),
+        rewardMilDelta: Math.round(toNumber(b.rewardMilDelta, 0)),
+        rewardStabilityDelta: Math.round(toNumber(b.rewardStabilityDelta, 0)),
+    }));
+    state.industry.civilianBuildingPresets = mapped;
+    addHistoryLog(state, `AI 按当前时代生成了 ${mapped.length} 项常规民用建筑扩建方案`, 'industry');
+    saveChatState(state, { immediate: true });
+    return mapped;
+}
+
+export async function generateEspionageFromAI(app) {
+    const state = app.state;
+    const defaults = buildEspionagePrompts({ state });
+    const { systemPrompt, userPrompt } = resolvePromptWithOverride(defaults, state.customPrompts?.espionage, {
+        COUNTRY: state.overview?.countryName || state.settings?.countryName || '',
+        DATE: state.overview?.date || state.settings?.scenarioDate || '',
+        DEFCON: state.settings?.defconLevel || 5,
+    });
+    const raw = await callLLM({
+        apiConfig: app.globalSettings.api,
+        systemPrompt,
+        userPrompt,
+        expectJson: true,
+    });
+    const parsed = parseJsonFromLLM(raw);
+    if (!state.espionage) state.espionage = {};
+    if (parsed.self && typeof parsed.self === 'object') {
+        const sf = parsed.self;
+        if (sf.agencyName) state.espionage.agencyName = sf.agencyName;
+        if (sf.agencyLevel !== undefined) state.espionage.agencyLevel = clamp(Math.round(toNumber(sf.agencyLevel, 1)), 1, 5);
+        if (sf.availableSpies !== undefined) state.espionage.availableSpies = Math.max(0, Math.round(toNumber(sf.availableSpies, 1)));
+        if (sf.focus) state.espionage.focus = sf.focus;
+        if (sf.enemyActions) state.espionage.enemyActions = sf.enemyActions;
+    }
+    const list = Array.isArray(parsed.foreignAgencies) ? parsed.foreignAgencies : [];
+    state.espionage.foreignAgencies = list
+        .filter((fa) => fa?.country)
+        .map((fa) => ({
+            id: uid('fag'),
+            country: fa.country,
+            relation: fa.relation || '在场国',
+            agencyName: fa.agencyName || '情报局',
+            level: clamp(Math.round(toNumber(fa.level, 3)), 1, 5),
+            note: fa.note || '',
+        }));
+
+    addHistoryLog(state, `AI 设计了情报体系【${state.espionage.agencyName || '本国'} Lv.${state.espionage.agencyLevel || 1}】及 ${state.espionage.foreignAgencies.length} 个在场国家情报机构`, 'espionage');
+    saveChatState(state, { immediate: true });
+    if (state.settings?.enabled) {
+        try { await syncStateToLorebook(state); } catch { /* ignore */ }
+    }
+    return { self: parsed.self, foreignAgencies: state.espionage.foreignAgencies };
 }

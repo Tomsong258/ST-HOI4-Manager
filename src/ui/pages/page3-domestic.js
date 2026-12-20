@@ -4,7 +4,7 @@
  * 6. Active Focus  7. Diplomacy  8. Domestic Issues  9. Cabinet (6)  10. MIO Talent Trees
  */
 
-import { generateCabinetPoolFromAI, generateMiosFromAI } from '../../actions.js';
+import { generateCabinetPoolFromAI, generateEspionageFromAI, generateMiosFromAI } from '../../actions.js';
 import {
     CABINET_ROLES,
     CONSCRIPTION_LAWS,
@@ -35,6 +35,9 @@ let activePoolRole = 'all';
 
 export function renderPage3Domestic(container, app) {
     const state = app.state;
+    if (!state.espionage) state.espionage = {};
+    if (!Array.isArray(state.espionage.operations)) state.espionage.operations = [];
+    if (!Array.isArray(state.espionage.foreignAgencies)) state.espionage.foreignAgencies = [];
     if (!Array.isArray(state.cabinetPool)) state.cabinetPool = [];
     if (!state.laws) state.laws = { conscription: 'volunteer', economyMob: 'civilian', trade: 'export' };
     if (!Array.isArray(state.diplomacy.overlords)) state.diplomacy.overlords = [];
@@ -377,6 +380,9 @@ export function renderPage3Domestic(container, app) {
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-user-secret"></i> 5. 间谍与情报机构 <span class="hoi4m-badge hoi4m-badge-accent">Lv.${curAgencyTier.level} · ${curAgencyTier.title}</span></h3>
                 <div class="hoi4m-inline-group">
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-primary" id="hoi4m-intel-ai-gen">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> AI 设计本国与在场机构
+                    </button>
                     ${upEsp.active ? `
                         <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-warning" id="hoi4m-intel-cancel">
                             <i class="fa-solid fa-rotate-left"></i> 取消升级（释放 ${upEsp.civFactories || 10} 民工）
@@ -412,7 +418,27 @@ export function renderPage3Domestic(container, app) {
             </div>
             <div class="hoi4m-sub-section">
                 <div class="hoi4m-card-head">
-                    <strong>外派间谍行动（按机构等级解锁任务与预估成功率）</strong>
+                    <strong>在场国家情报机构与等级（${state.espionage.foreignAgencies.length} 个）</strong>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-fag">+ 添加机构</button>
+                </div>
+                <div class="hoi4m-list" style="margin-bottom:10px;">
+                    ${state.espionage.foreignAgencies.map((fa, i) => `
+                        <div class="hoi4m-row-item">
+                            <input class="hoi4m-input hoi4m-w-sm" data-arr="fag" data-idx="${i}" data-k="country" value="${escapeHtml(fa.country)}" placeholder="国家名" />
+                            <input class="hoi4m-input hoi4m-w-xs" data-arr="fag" data-idx="${i}" data-k="relation" value="${escapeHtml(fa.relation || '')}" placeholder="关系" />
+                            <input class="hoi4m-input hoi4m-w-md" data-arr="fag" data-idx="${i}" data-k="agencyName" value="${escapeHtml(fa.agencyName || '')}" placeholder="情报机构名" />
+                            <select class="hoi4m-select hoi4m-w-xs" data-arr="fag" data-idx="${i}" data-k="level" data-num="1">
+                                ${[1, 2, 3, 4, 5].map((lv) => `<option value="${lv}" ${clamp(Math.round(toNumber(fa.level, 3)), 1, 5) === lv ? 'selected' : ''}>Lv.${lv}</option>`).join('')}
+                            </select>
+                            <input class="hoi4m-input hoi4m-flex-1" data-arr="fag" data-idx="${i}" data-k="note" value="${escapeHtml(fa.note || '')}" placeholder="特点与反渗透能力" />
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" data-op-from-fag="${i}" title="对该国发起情报行动并自动匹配难度等级">行动</button>
+                            <button type="button" class="hoi4m-icon-btn" data-del="fag" data-idx="${i}">✕</button>
+                        </div>
+                    `).join('') || '<p class="hoi4m-muted">暂无在场国家情报机构，点击右上“AI 设计本国与在场机构”可自动生成。</p>'}
+                </div>
+
+                <div class="hoi4m-card-head">
+                    <strong>外派与本国间谍行动（本国保护/镇压/意识形态默认 Lv.1）</strong>
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-op">+ 派遣行动</button>
                 </div>
                 <div class="hoi4m-list">
@@ -423,8 +449,8 @@ export function renderPage3Domestic(container, app) {
                         return `
                         <div class="hoi4m-row-item">
                             <input class="hoi4m-input hoi4m-w-sm" data-arr="ops" data-idx="${i}" data-k="target" value="${escapeHtml(o.target)}" placeholder="目标国家/本国" />
-                            <select class="hoi4m-select hoi4m-w-xs" data-arr="ops" data-idx="${i}" data-k="targetLevel" data-num="1" title="目标国情报机构等级">
-                                ${[1, 2, 3, 4, 5].map((lv) => `<option value="${lv}" ${tgtLv === lv ? 'selected' : ''}>敌Lv.${lv}</option>`).join('')}
+                            <select class="hoi4m-select hoi4m-w-xs" data-arr="ops" data-idx="${i}" data-k="targetLevel" data-num="1" title="行动目标难度/敌方机构等级（本国默认Lv.1）">
+                                ${[1, 2, 3, 4, 5].map((lv) => `<option value="${lv}" ${tgtLv === lv ? 'selected' : ''}>难Lv.${lv}</option>`).join('')}
                             </select>
                             <select class="hoi4m-select hoi4m-w-md" data-arr="ops" data-idx="${i}" data-k="type">
                                 ${!knownKeys.includes(o.type) && o.type ? `<option value="${escapeHtml(o.type)}" selected>${escapeHtml(o.type)}</option>` : ''}
@@ -651,6 +677,7 @@ export function renderPage3Domestic(container, app) {
         res: state.research.active,
         doneTech: state.research.completed,
         ops: state.espionage.operations,
+        fag: state.espionage.foreignAgencies,
         issues: state.issues,
         cabinet: state.cabinet,
     };
@@ -661,8 +688,25 @@ export function renderPage3Domestic(container, app) {
             const item = list?.[Number(el.dataset.idx)];
             if (!item) return;
             item[el.dataset.k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
+            if (el.dataset.arr === 'ops') {
+                const selfName = String(state.overview?.countryName || '').trim();
+                const isSelfTarget = (t) => !t || t === '本国' || (selfName && t === selfName);
+                if (el.dataset.k === 'type') {
+                    if (item.type === '保护政要' || item.type === '镇压抵抗' || (item.type === '意识形态渗透' && isSelfTarget(item.target))) {
+                        item.targetLevel = 1;
+                    }
+                } else if (el.dataset.k === 'target') {
+                    const tName = String(item.target || '').trim();
+                    if (isSelfTarget(tName)) {
+                        item.targetLevel = 1;
+                    } else {
+                        const match = state.espionage.foreignAgencies.find((fa) => fa.country === tName);
+                        if (match) item.targetLevel = clamp(Math.round(toNumber(match.level, 3)), 1, 5);
+                    }
+                }
+            }
             app.saveState();
-            if (el.dataset.arr === 'ops' && (el.dataset.k === 'targetLevel' || el.dataset.k === 'type')) {
+            if (el.dataset.arr === 'ops' && (el.dataset.k === 'targetLevel' || el.dataset.k === 'type' || el.dataset.k === 'target')) {
                 renderPage3Domestic(container, app);
             }
         });
@@ -683,7 +727,8 @@ export function renderPage3Domestic(container, app) {
         ['#hoi4m-add-branch', () => state.military.branches.push({ id: uid('br'), type: 'custom', name: '新军种/战区', composition: '', personnel: '', training: '基础训练', equipmentLevel: '冷战时代部队（如越/巴/朝）', notes: '' })],
         ['#hoi4m-add-adv', () => state.military.advancedWeapons.push({ id: uid('aw'), name: '新高级军备', desc: '' })],
         ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
-        ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', targetLevel: 3, type: '保护政要', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
+        ['#hoi4m-add-fag', () => state.espionage.foreignAgencies.push({ id: uid('fag'), country: '国家名', relation: '竞争对手', agencyName: '情报机构', level: 3, note: '' })],
+        ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: state.overview?.countryName || '本国', targetLevel: 1, type: '保护政要', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '本国行动默认难度 Lv.1' })],
         ['#hoi4m-add-issue', () => state.issues.push({ id: uid('iss'), title: '新国内问题', desc: '', severity: 'medium' })],
         ['#hoi4m-add-mio', () => state.mios.push({
             id: uid('mio'),
@@ -744,6 +789,44 @@ export function renderPage3Domestic(container, app) {
         app.saveState({ immediate: true });
         showToast(`已转化 ${amount} 座民工 → 军工！`, 'success');
         renderPage3Domestic(container, app);
+    });
+
+    container.querySelector('#hoi4m-intel-ai-gen')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const old = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI 设计中...';
+        try {
+            const res = await generateEspionageFromAI(app);
+            showToast(`已生成【${state.espionage.agencyName} Lv.${state.espionage.agencyLevel}】及 ${res.foreignAgencies.length} 个在场国家情报机构！`, 'success', 4800);
+            renderPage3Domestic(container, app);
+        } catch (err) {
+            showToast(`AI 设计情报体系失败：${err.message}`, 'error', 5000);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = old;
+        }
+    });
+
+    container.querySelectorAll('[data-op-from-fag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const fa = state.espionage.foreignAgencies[Number(btn.dataset.opFromFag)];
+            if (!fa) return;
+            state.espionage.operations.push({
+                id: uid('op'),
+                target: fa.country,
+                targetLevel: clamp(Math.round(toNumber(fa.level, 3)), 1, 5),
+                type: '基础打探',
+                spyCount: 1,
+                status: 'active',
+                progressDays: 0,
+                totalDays: 60,
+                note: `针对 ${fa.agencyName || fa.country} 开展行动`,
+            });
+            app.saveState({ immediate: true });
+            showToast(`已对【${fa.country}】创建行动（自动匹配 Lv.${fa.level}）`, 'success');
+            renderPage3Domestic(container, app);
+        });
     });
 
     container.querySelector('#hoi4m-intel-upgrade')?.addEventListener('click', () => {

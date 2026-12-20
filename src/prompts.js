@@ -51,6 +51,7 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 
 【情报机构等级参考（1–5 级）】
 - 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
+- 本国行动（如保护政要、镇压抵抗、提高某种意识形态支持率）难度默认 Lv.1。
 
 【开局一次性生成范围与精细化要求（非常重要）】
 本次开局填表请一次性完整生成以下 **3 大模块**，宁可详实也不要敷衍简略：
@@ -431,11 +432,19 @@ export function buildEquipmentPrompts({ state, scope = 'all', category = 'infant
         .map((b) => `${b.name}：${b.equipmentLevel || '未知'}`)
         .join('；') || '按国家时代水平判断';
     const scopeDesc = scope === 'all'
-        ? '请为步兵武器(infantry)、坦克装甲(tank)、海军舰艇(navy)、航空飞行器(aircraft)四个类别各设计 4 套专属主力装备。'
-        : `请仅为类别 "${category}" 设计 1~2 套符合该国国情的主力装备。`;
+        ? '请为步兵武器(infantry)、坦克装甲(tank)、海军舰艇(navy)、航空飞行器(aircraft)四个类别各设计 6 套专属主力装备（共 24 套）。'
+        : `请仅为类别 "${category}" 设计 2~3 套符合该国国情的主力装备。`;
+
+    const doneTechs = (state.techTree?.nodes || []).filter((n) => n.status === 'completed');
+    const techRef = doneTechs.length
+        ? doneTechs.map((n) => `- [${n.branch}｜第${n.tier}代] **${n.title}**${n.unlocksPart ? `｜解锁部件：${n.unlocksPart}` : ''}${n.effect ? `（${n.effect}）` : ''}`).join('\n')
+        : '- 暂无已在页面 7 科技树完成研发的科技（请按国家时代水平合理设计）';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
 
     const systemPrompt = `你是《钢铁雄心4》风格的国防装备总设计师。
-请根据国家的时代背景、工业水平与军事科技特征，设计贴合现实或剧本设定的主力装备图纸（严格返回合法 JSON 对象，不要附加解释文字）。
+请根据国家的时代背景、工业水平、**页面 7 已研发科技与解锁部件**以及军事科技特征，设计贴合现实或剧本设定的主力装备图纸（严格返回合法 JSON 对象，不要附加解释文字）。
+- **数量要求**：全套生成时，步兵/装甲/海军/航空四个类别**各设计 6 套**（涵盖主力型号、轻型/低成本量产型、特化/改型/无人或支援型号，形成高低搭配！）。
+- **科技联动要求**：优先将下方“页面 7 已研发的科技与解锁部件”融入对应图纸的 modules 模块设计与 stats 性能加成中！
 - 每个图纸包含 4 个自定义模块（如主武器/防护装甲/动力系统/观瞄航电等），模块名、口径/动力参数与描述要高度写实、贴合该国军工命名习惯与作战学说。
 - **数值量纲参考（现代剧本基准，古代/冷战/科幻请按时代等比缩放）**：
   - infantry（步兵武器）：attack 12~28、defense 10~24、armor 1~8、piercing 6~22、icCost 5~14、productionSpeed 60~140
@@ -448,7 +457,10 @@ export function buildEquipmentPrompts({ state, scope = 'all', category = 'infant
 剧本时间：${date}
 工业水平：${indLevel}
 各军种时代参考：${eqEra}
-生成范围：${scopeDesc}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}生成范围：${scopeDesc}
+
+【页面 7 已研发科技与解锁部件参考（请尽量融入模块与属性）】
+${techRef}
 
 严格按以下 JSON 格式返回：
 {
@@ -1184,6 +1196,92 @@ ${chatContextText ? `【最近聊天剧情参考】\n${chatContextText}\n` : ''}
   "newsHeadline": null
 }
 注：newsHeadline 如发生重大战役可填 { "headline": "标题", "source": "战地快讯", "subhead": "导语", "body": "正文", "reactions": "国际反应", "category": "军事" }，否则填 null。`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildCivilianBuildingsPrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '未知';
+    const civ = state.economy?.civilianFactories ?? 0;
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+
+    const systemPrompt = `你是大战略国家建设与基础设施总规划师。
+当前默认内置的常规民用建筑是 2020 年代现代体系，请根据**指定国家的剧本时代**（古代/前现代/一战/二战/冷战/现代/近未来/科幻）、工业水平与民用工厂规模，设计 **9 项贴合该时代的常规民用建筑扩建方案**！
+严格返回合法 JSON 对象，不要附加解释文字。
+- 例如：古代可设计“官修水利渠系/驿道与漕运网/匠作营扩建/城防烽燧/常平仓与医局/海港船坞/铁冶矿场/太学书院/军械作坊”；二战可设计“铁路干线/雷达预警站/合成燃油厂/地下防空掩体/民用厂房/兵工厂”；近未来/科幻可设计“聚变电厂/量子算力园/反导激光网/太空发射港/轨道总装厂/生态巨城区块”。
+- 务必覆盖民工增长、军工增长、基建物流、防空防御、战略资源、民生稳定、战略威慑/导弹（若时代合适）、太空/高新技术等维度；
+- civFactories 应与该国可用民工总量相匹配（建议占总民工 2%~15%，古代/弱国按小数值设计）；totalDays 建议 60~240 天。`;
+
+    const userPrompt = `目标国家：${country}
+剧本时间：${date}
+工业水平：${indLevel}｜可用民用工厂总量：${civ}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+严格按以下 JSON 格式返回（9 项常规民用建筑）：
+{
+  "buildings": [
+    {
+      "name": "建筑名称（贴合当前剧本时代）",
+      "civFactories": 15,
+      "totalDays": 120,
+      "buff": "竣工后具体量化增益说明",
+      "rewardCivDelta": 10,
+      "rewardMilDelta": 0,
+      "rewardStabilityDelta": 0
+    }
+  ]
+}`;
+
+    return { systemPrompt, userPrompt };
+}
+
+export function buildEspionagePrompts({ state }) {
+    const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
+    const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const extraPrompt = String(state.settings?.extraPrompt || '').trim();
+    const defcon = state.settings?.defconLevel || 5;
+    const overlords = (state.diplomacy?.overlords || []).map((x) => x.name).filter(Boolean);
+    const allies = (state.diplomacy?.allies || []).map((x) => x.name).filter(Boolean);
+    const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).filter(Boolean);
+    const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).filter(Boolean);
+
+    const systemPrompt = `你是大战略全球情报与秘密战体系总设计官。
+请根据当前国家、剧本时代、DEFCON 态势与在场外交国家，设计：
+1. **本国情报机构完整设定（self）**：贴合真实历史或剧本时代的名称、等级（1~5）、可用间谍数（建议 1 级=1，5 级=5+）、当前工作重心、以及敌对势力对本国的渗透/认知战威胁描述。
+2. **当前所有在场国家的情报机构与等级（foreignAgencies）**：为每一个在场国家（宗主国、盟友国、竞争对手、交战国）生成其真实或拟真的情报机构名称、等级（1~5）与特征备注，供玩家在页面 3 发起间谍行动时精确对抗计算成功率！
+严格返回合法 JSON 对象，不要附加解释文字。
+- 等级标准：1=初创草台班子（基础35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
+- 提示：在本国境内执行的行动（如保护政要、镇压抵抗、提高某种意识形态支持率）难度由系统默认按 Lv.1 计算。`;
+
+    const userPrompt = `目标国家（本国）：${country}
+剧本时间：${date}｜DEFCON：${defcon}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
+【在场国家清单（请逐一生成其情报机构与等级）】
+- 宗主国：${overlords.join('、') || '暂无'}
+- 盟友国：${allies.join('、') || '暂无'}
+- 竞争对手：${rivals.join('、') || '暂无（如无明确对手，可按剧本补充 2~3 个主要地缘相关国）'}
+- 交战国：${atWar.join('、') || '暂无'}
+
+严格按以下 JSON 格式返回：
+{
+  "self": {
+    "agencyName": "本国情报机构名（如 国家安全部 / CIA / 内阁情报调查室 / 东厂）",
+    "agencyLevel": 3,
+    "availableSpies": 3,
+    "focus": "当前工作重心与行动方向",
+    "enemyActions": "敌国对本国的渗透/窃密/认知战行动现状"
+  },
+  "foreignAgencies": [
+    {
+      "country": "国家名",
+      "relation": "宗主国|盟友|竞争对手|交战国",
+      "agencyName": "该国情报机构名（如 CIA / 摩萨德 / MI6 / SVR / 公安调查厅）",
+      "level": 5,
+      "note": "情报强项与反渗透特征简述"
+    }
+  ]
+}`;
 
     return { systemPrompt, userPrompt };
 }

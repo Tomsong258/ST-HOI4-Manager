@@ -8,8 +8,10 @@ import { advanceDays, getDefconFromTension, syncDefconWithTension } from '../../
 import { buildCompactStateSummary, syncStateToLorebook } from '../../lorebook.js';
 import {
     buildCabinetPoolPrompts,
+    buildCivilianBuildingsPrompts,
     buildDecisionsPrompts,
     buildEquipmentPrompts,
+    buildEspionagePrompts,
     buildExtendTechTreePrompts,
     buildFocusTreePrompts,
     buildInitCountryPrompts,
@@ -148,7 +150,9 @@ export function renderPage2Settings(container, app) {
                     ${renderPromptTab('techtree', '科技树生成', state.customPrompts)}
                     ${renderPromptTab('techtreeExtend', '科技树拓展', state.customPrompts)}
                     ${renderPromptTab('equipment', '装备设计', state.customPrompts)}
+                    ${renderPromptTab('civilianBuildings', '常规建筑', state.customPrompts)}
                     ${renderPromptTab('megaprojects', '超级工程', state.customPrompts)}
+                    ${renderPromptTab('espionage', '情报机构', state.customPrompts)}
                     ${renderPromptTab('space', '太空计划', state.customPrompts)}
                     ${renderPromptTab('special', '特殊计划', state.customPrompts)}
                     ${renderPromptTab('decisions', '国家决议', state.customPrompts)}
@@ -230,7 +234,9 @@ export function renderPage2Settings(container, app) {
         if (tab === 'techtree') return buildTechTreePrompts({ state });
         if (tab === 'techtreeExtend') return buildExtendTechTreePrompts({ state });
         if (tab === 'equipment') return buildEquipmentPrompts({ state, scope: 'all' });
+        if (tab === 'civilianBuildings') return buildCivilianBuildingsPrompts({ state });
         if (tab === 'megaprojects') return buildMegaprojectsPrompts({ state });
+        if (tab === 'espionage') return buildEspionagePrompts({ state });
         if (tab === 'space') return buildSpaceProgramPrompts({ state });
         if (tab === 'special') return buildSpecialProjectsPrompts({ state });
         if (tab === 'decisions') return buildDecisionsPrompts({ state });
