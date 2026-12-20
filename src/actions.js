@@ -497,15 +497,32 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         state.economy.militaryFactories = Math.max(0, toNumber(state.economy.militaryFactories, 0) + toNumber(ep.militaryFactoriesDelta, 0));
         if (ep.economyState) state.economy.economyState = ep.economyState;
         if (ep.gdp) state.economy.gdp = ep.gdp;
+        if (ep.growthRate) state.economy.growthRate = ep.growthRate;
+        if (ep.debtRatio) state.economy.debtRatio = ep.debtRatio;
         if (ep.notes) state.economy.notes = ep.notes;
         if (toNumber(ep.cashDelta, 0) !== 0 && state.acquisitions) {
             state.acquisitions.cash = Number((toNumber(state.acquisitions.cash, 0) + toNumber(ep.cashDelta, 0)).toFixed(2));
         }
     }
 
+    if (parsed.militaryPatch && typeof parsed.militaryPatch === 'object') {
+        const mp = parsed.militaryPatch;
+        if (!Array.isArray(state.military.advancedWeapons)) state.military.advancedWeapons = [];
+        if (Array.isArray(mp.advancedWeaponsAdd)) {
+            for (const w of mp.advancedWeaponsAdd) {
+                if (!w?.name || state.military.advancedWeapons.some((x) => x.name === w.name)) continue;
+                state.military.advancedWeapons.push({ id: uid('aw'), name: w.name, desc: w.desc || '' });
+            }
+        }
+        if (mp.notes) {
+            addHistoryLog(state, `军事动态：${mp.notes}`, 'military');
+        }
+    }
+
     if (parsed.diplomacyPatch) {
         const dp = parsed.diplomacyPatch;
         if (!Array.isArray(state.diplomacy.overlords)) state.diplomacy.overlords = [];
+        if (!Array.isArray(state.diplomacy.organizations)) state.diplomacy.organizations = [];
         if (!Array.isArray(state.diplomacy.sanctions)) state.diplomacy.sanctions = [];
         if (!Array.isArray(state.diplomacy.treaties)) state.diplomacy.treaties = [];
         if (toNumber(dp.worldTensionDelta, 0) !== 0) {
@@ -541,6 +558,20 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         applyList('allies', dp.addAllies);
         applyList('rivals', dp.addRivals);
         applyList('atWar', dp.addAtWar);
+        if (Array.isArray(dp.removeOrganizationNames) && dp.removeOrganizationNames.length) {
+            const orgRm = new Set(dp.removeOrganizationNames);
+            state.diplomacy.organizations = state.diplomacy.organizations.filter((o) => !orgRm.has(o.name));
+        }
+        if (Array.isArray(dp.addOrganizations)) {
+            for (const o of dp.addOrganizations) {
+                if (!o?.name || state.diplomacy.organizations.some((x) => x.name === o.name)) continue;
+                state.diplomacy.organizations.push({ id: uid('org'), name: o.name, role: o.role || '成员国', status: 'active', note: o.note || '' });
+            }
+        }
+        if (Array.isArray(dp.removeSanctionTargets) && dp.removeSanctionTargets.length) {
+            const sancRm = new Set(dp.removeSanctionTargets);
+            state.diplomacy.sanctions = state.diplomacy.sanctions.filter((sc) => !sancRm.has(sc.target));
+        }
         if (Array.isArray(dp.addSanctions)) {
             for (const sc of dp.addSanctions) {
                 if (!sc?.target) continue;
@@ -552,6 +583,10 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
                     note: sc.note || '',
                 });
             }
+        }
+        if (Array.isArray(dp.removeTreatyNames) && dp.removeTreatyNames.length) {
+            const trRm = new Set(dp.removeTreatyNames);
+            state.diplomacy.treaties = state.diplomacy.treaties.filter((tr) => !trRm.has(tr.name));
         }
         if (Array.isArray(dp.addTreaties)) {
             for (const tr of dp.addTreaties) {
@@ -600,6 +635,13 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
     if (parsed.espionagePatch) {
         if (parsed.espionagePatch.enemyActions) state.espionage.enemyActions = parsed.espionagePatch.enemyActions;
         if (parsed.espionagePatch.focus) state.espionage.focus = parsed.espionagePatch.focus;
+        if (toNumber(parsed.espionagePatch.availableSpiesDelta, 0) !== 0) {
+            state.espionage.availableSpies = Math.max(0, Math.round(toNumber(state.espionage.availableSpies, 0) + toNumber(parsed.espionagePatch.availableSpiesDelta, 0)));
+        }
+    }
+
+    if (parsed.spacePatch && toNumber(parsed.spacePatch.satellitesDelta, 0) !== 0 && state.space) {
+        state.space.satellitesInOrbit = Math.max(0, Math.round(toNumber(state.space.satellitesInOrbit, 0) + toNumber(parsed.spacePatch.satellitesDelta, 0)));
     }
 
     if (Array.isArray(parsed.newIssues)) {
@@ -728,13 +770,15 @@ export async function generateFocusTreeFromAI(app, { hidden = false, reason = ''
     createSnapshot(state, hidden ? '生成隐藏国策树前' : '重绘国策树前');
 
     if (hidden) {
+        // Keep main focus tree & all completed main-tree bonuses untouched!
+        const preservedMainDone = (state.focusTree.nodes || []).filter((n) => n.status === 'completed').length;
         state.focusTree.hiddenNodes = mapped;
         state.focusTree.hiddenTreeUnlocked = true;
         state.focusTree.hiddenTreeName = parsed.treeName || '隐藏危机路线';
         if (reason) state.focusTree.hiddenTreeReason = reason;
         state.focusTree.activeTree = 'hidden';
         state.focusTree.activeFocusId = null;
-        addHistoryLog(state, `解锁并生成隐藏国策树【${state.focusTree.hiddenTreeName}】`, 'danger');
+        addHistoryLog(state, `解锁隐藏危机补充国策【${state.focusTree.hiddenTreeName}】（新增 ${mapped.length} 个危机节点，保留主线已完成 ${preservedMainDone} 项加成）`, 'danger');
     } else {
         state.focusTree.nodes = mapped;
         state.focusTree.activeTree = 'main';

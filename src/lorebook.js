@@ -13,7 +13,7 @@ import {
     SPACE_MILESTONE_DEFS,
     TRADE_LAWS,
 } from './constants.js';
-import { estimateEspionageSuccessPct, getAgencyTier, getEffectiveTotalResearchSlots, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier, getSpecialFacilityBonuses, getTotalResearchSpeedBonus } from './engine.js';
+import { collectCountryPositiveBuffs, estimateEspionageSuccessPct, getAgencyTier, getEffectiveTotalResearchSlots, getFactoryUsage, getCurrentFocusNode, getSatelliteIntelTier, getSpecialFacilityBonuses, getTotalResearchSpeedBonus } from './engine.js';
 import { getSTContext } from './state.js';
 
 function sanitizeName(name) {
@@ -95,15 +95,21 @@ function buildLorebookSections(state) {
     const cw = state.focusTree?.civilWar || { status: 'none' };
     const cwLabel = { none: '无', active: '内战进行中', won: '内战已胜（后续关键国策免负面事件）', lost: '内战失败（国策锁死）' }[cw.status] || '无';
     const activeTreeNodes = state.focusTree?.activeTree === 'hidden' ? (state.focusTree?.hiddenNodes || []) : (state.focusTree?.nodes || []);
-    const doneFocuses = activeTreeNodes
-        .filter((n) => n.status === 'completed')
-        .map((n) => n.title)
-        .join('、') || '无';
+    const doneMainFocuses = (state.focusTree?.nodes || []).filter((n) => n.status === 'completed');
+    const doneHiddenFocuses = (state.focusTree?.hiddenNodes || []).filter((n) => n.status === 'completed');
+    const doneFocuses = [
+        ...doneMainFocuses.map((n) => `[主线]${n.title}${n.effect ? `(${n.effect})` : ''}`),
+        ...doneHiddenFocuses.map((n) => `[隐藏]${n.title}${n.effect ? `(${n.effect})` : ''}`),
+    ].join('、') || '无';
     const availFocuses = activeTreeNodes
         .filter((n) => n.status === 'available')
         .slice(0, 8)
         .map((n) => n.title)
         .join('、') || '无';
+    const buffStats = collectCountryPositiveBuffs(state);
+    const buffSummaryLine = buffStats.total
+        ? `${buffStats.total} 项生效（${buffStats.categories.map((c) => `${c.label}:${c.items.length}`).join(' / ')}）`
+        : '暂无';
 
     const msLabels = (state.space?.milestones || [])
         .map((k) => SPACE_MILESTONE_DEFS.find((d) => d.key === k)?.label || k)
@@ -137,7 +143,7 @@ function buildLorebookSections(state) {
             keys: [ov.countryName || '国家', '总览', '外交', '盟友', '政体', '领导人'],
             constant: true,
             order: 91,
-            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n- 现行法令：征兵【${consLaw}】｜经济动员【${econLaw}】｜贸易【${tradeLaw}】\n- 全球紧张度：${state.diplomacy?.worldTension ?? 25}%\n\n## 核心国家精神\n${spirits}\n\n## 外交状态、国际组织与条约\n- 宗主国：${overlords}\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}\n- 国际组织：${orgsMd}\n- 制裁与禁运：${sancMd}\n- 外交条约/军贸：${trtMd}`,
+            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n- 现行法令：征兵【${consLaw}】｜经济动员【${econLaw}】｜贸易【${tradeLaw}】\n- 全球紧张度：${state.diplomacy?.worldTension ?? 25}%\n- 国家正面 BUFF 统计：${buffSummaryLine}\n\n## 核心国家精神\n${spirits}\n\n## 外交状态、国际组织与条约\n- 宗主国：${overlords}\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}\n- 国际组织：${orgsMd}\n- 制裁与禁运：${sancMd}\n- 外交条约/军贸：${trtMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.economy,

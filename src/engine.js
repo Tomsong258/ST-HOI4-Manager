@@ -122,6 +122,142 @@ export function getTotalResearchSpeedBonus(state) {
     return base + space + fac;
 }
 
+/**
+ * Aggregates every active positive buff/bonus across all panels for the Domestic BUFF summary bar
+ * and Lorebook synchronization. Completed main-tree focuses are always preserved even on hidden tree.
+ */
+export function collectCountryPositiveBuffs(state) {
+    const categories = [];
+    const pushCat = (key, label, icon, color, items) => {
+        const clean = items.filter((x) => x && x.title);
+        if (clean.length) categories.push({ key, label, icon, color, items: clean });
+    };
+
+    // 1. National spirits (pos & mixed)
+    pushCat(
+        'spirits',
+        '国家精神',
+        'fa-flag',
+        '#3f9d5f',
+        (state.overview?.nationalSpirits || [])
+            .filter((s) => s.type !== 'neg')
+            .map((s) => ({ title: s.name, effect: s.effect || (s.type === 'mixed' ? '复合精神（含正面效果）' : '正面精神') })),
+    );
+
+    // 2. Completed focuses (BOTH main & hidden trees preserved forever!)
+    const doneMain = (state.focusTree?.nodes || []).filter((n) => n.status === 'completed');
+    const doneHidden = (state.focusTree?.hiddenNodes || []).filter((n) => n.status === 'completed');
+    pushCat(
+        'focus',
+        '已完成国策',
+        'fa-diagram-project',
+        '#d4a63a',
+        [
+            ...doneMain.map((n) => ({ title: `[主线] ${n.title}`, effect: n.effect || n.desc || '永久加成生效中' })),
+            ...doneHidden.map((n) => ({ title: `[隐藏] ${n.title}`, effect: n.effect || n.desc || '永久加成生效中' })),
+        ],
+    );
+
+    // 3. Tech tree completed nodes
+    pushCat(
+        'tech',
+        '科技树解锁',
+        'fa-microchip',
+        '#4e8bc9',
+        (state.techTree?.nodes || [])
+            .filter((n) => n.status === 'completed')
+            .map((n) => ({
+                title: `${n.title}（第${n.tier || 1}代）`,
+                effect: n.effect || (n.unlocksPart ? `解锁部件：${n.unlocksPart}` : '已解锁'),
+            })),
+    );
+
+    // 4. Cabinet & service chiefs positive traits + special traits
+    const cabItems = [];
+    for (const c of state.cabinet || []) {
+        if (!c.name) continue;
+        if (c.specialTrait) {
+            cabItems.push({ title: `${c.roleTitle} · ${c.name} ★`, effect: c.specialTrait });
+        }
+        if (c.positiveTrait) {
+            cabItems.push({ title: `${c.roleTitle} · ${c.name}`, effect: c.positiveTrait });
+        }
+    }
+    pushCat('cabinet', '内阁与统帅特质', 'fa-users', '#8e73c7', cabItems);
+
+    // 5. MIO unlocked talents
+    const mioItems = [];
+    for (const m of state.mios || []) {
+        for (const t of m.talents || []) {
+            if (t.unlocked) {
+                mioItems.push({ title: `${m.name} · ${t.name}`, effect: t.effect || t.branch || '已激活天赋' });
+            }
+        }
+    }
+    pushCat('mio', '军工巨头天赋', 'fa-gears', '#d98a2b', mioItems);
+
+    // 6. Completed industry / megaproject buffs
+    const indBuffs = (state.industry?.completedBuffs || []).map((b) => ({ title: '竣工工程增益', effect: b }));
+    const seen = new Set(state.industry?.completedBuffs || []);
+    for (const p of state.industry?.civilianProjects || []) {
+        if (p.status === 'completed' && p.buff && !seen.has(p.buff)) {
+            indBuffs.push({ title: p.name, effect: p.buff });
+        }
+    }
+    pushCat('industry', '工程与超级工程', 'fa-city', '#5fa87c', indBuffs);
+
+    // 7. Space program bonuses (research + satellite intel tier + outposts)
+    const spaceItems = [];
+    if (state.space?.unlocked || state.space?.forceUnlocked) {
+        if (toNumber(state.space.researchBonusPct, 0) > 0) {
+            spaceItems.push({ title: '太空科研体系', effect: `科研速度 +${state.space.researchBonusPct}%` });
+        }
+        const satCount = Math.max(0, Math.round(toNumber(state.space.satellitesInOrbit, 0)));
+        if (satCount >= 10) {
+            const st = getSatelliteIntelTier(satCount, Boolean(state.space.shareIntelWithAllies));
+            spaceItems.push({
+                title: `在轨卫星星座（${satCount} 颗 · ${st.label}）`,
+                effect: `情报加成 +${st.intelBonusPct}% / 军队协同 +${st.militaryBonusPct}%${state.space.shareIntelWithAllies ? '（盟友实时共享）' : ''}`,
+            });
+        }
+        for (const o of state.space.outposts || []) {
+            spaceItems.push({ title: `前哨站：${o.name}`, effect: o.effect || '深空据点' });
+        }
+    }
+    pushCat('space', '太空计划增益', 'fa-rocket', '#5a8fd6', spaceItems);
+
+    // 8. Special projects & experimental facilities
+    const spItems = [];
+    const facBonus = getSpecialFacilityBonuses(state);
+    if (facBonus.activeCount > 0) {
+        spItems.push({
+            title: `运行中实验设施（${facBonus.activeCount} 座）`,
+            effect: `科研速度 +${facBonus.researchSpeedBonusPct}%${facBonus.extraResearchSlots > 0 ? ` / 额外科研槽 +${facBonus.extraResearchSlots}` : ''}`,
+        });
+    }
+    for (const p of state.specialProjects?.projects || []) {
+        if (p.status === 'completed') {
+            spItems.push({ title: `定型计划：${p.name}`, effect: p.effect || p.desc || '已列装威慑' });
+        }
+    }
+    pushCat('special', '特殊计划与设施', 'fa-atom', '#c96f8f', spItems);
+
+    // 9. Owned / acquired organizations
+    pushCat(
+        'acquisitions',
+        '已控股组织',
+        'fa-briefcase',
+        '#4d9c8e',
+        (state.acquisitions?.owned || []).map((o) => ({
+            title: `${o.name}${o.ownership === 'private' ? `（控制力 ${Math.round(o.controlPct || 35)}%）` : '（国家管辖）'}`,
+            effect: o.buff || (toNumber(o.monthlyCashIncome, 0) > 0 ? `月收益 +${o.monthlyCashIncome}` : '组织掌控增益'),
+        })),
+    );
+
+    const total = categories.reduce((sum, c) => sum + c.items.length, 0);
+    return { total, categories };
+}
+
 export function getMioModifier(mio) {
     if (!mio) return { outputPct: 0, researchPct: 0, statsPct: 0 };
     const unlocked = (mio.talents || []).filter((t) => t.unlocked);

@@ -17,6 +17,7 @@ import {
     TRAINING_LEVELS,
 } from '../../constants.js';
 import {
+    collectCountryPositiveBuffs,
     estimateEspionageSuccessPct,
     getAgencyTier,
     getCurrentFocusNode,
@@ -50,6 +51,7 @@ export function renderPage3Domestic(container, app) {
     const usage = getFactoryUsage(state);
     const activeFocus = getCurrentFocusNode(state);
     const resBonus = getTotalResearchSpeedBonus(state);
+    const buffStats = collectCountryPositiveBuffs(state);
     const facBonus = getSpecialFacilityBonuses(state);
     const baseSlots = Math.max(1, Math.round(toNumber(state.research?.totalSlots, 4)));
     const effectiveSlots = getEffectiveTotalResearchSlots(state);
@@ -138,6 +140,34 @@ export function renderPage3Domestic(container, app) {
                 <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-p3-go-focus">查看国策树</button>
             </div>
         </div>
+
+        <!-- 国家正面 BUFF 增益统计栏 -->
+        <section class="hoi4m-card" style="border-left:3px solid #3f9d5f;">
+            <div class="hoi4m-card-head" style="margin-bottom:${buffStats.total ? '8px' : '0'};">
+                <h3><i class="fa-solid fa-sparkles" style="color:#3f9d5f;"></i> 国家正面 BUFF 增益统计 <span class="hoi4m-badge hoi4m-badge-ok">总计 ${buffStats.total} 项生效</span></h3>
+                <div class="hoi4m-inline-group" style="flex-wrap:wrap;gap:6px;">
+                    ${buffStats.categories.map((cat) => `
+                        <span class="hoi4m-badge" style="border:1px solid ${cat.color};color:#fff;background:rgba(255,255,255,0.06);">
+                            <i class="fa-solid ${cat.icon}" style="color:${cat.color};"></i> ${escapeHtml(cat.label)} <strong>${cat.items.length}</strong>
+                        </span>
+                    `).join('') || '<span class="hoi4m-muted">暂无正面 BUFF（完成国策、科技、工程、收购组织或任命内阁后会自动汇总）</span>'}
+                </div>
+            </div>
+            ${buffStats.total ? `
+            <details class="hoi4m-details">
+                <summary>展开查看全部 ${buffStats.total} 项生效中的国家正面 BUFF 明细（主线与隐藏已完成国策均永久保留）</summary>
+                <div class="hoi4m-grid-2" style="margin-top:8px;gap:8px;">
+                    ${buffStats.categories.map((cat) => `
+                        <div class="hoi4m-subcard" style="border-left:3px solid ${cat.color};padding:8px 10px;">
+                            <strong style="display:block;margin-bottom:4px;"><i class="fa-solid ${cat.icon}" style="color:${cat.color};"></i> ${escapeHtml(cat.label)}（${cat.items.length}）</strong>
+                            <ul style="margin:0;padding-left:16px;font-size:12px;line-height:1.5;">
+                                ${cat.items.map((it) => `<li><strong>${escapeHtml(it.title)}</strong>${it.effect ? `：<span class="hoi4m-muted">${escapeHtml(it.effect)}</span>` : ''}</li>`).join('')}
+                            </ul>
+                        </div>
+                    `).join('')}
+                </div>
+            </details>` : ''}
+        </section>
 
         <!-- 1. 国家总览 -->
         <section class="hoi4m-card">
@@ -298,7 +328,7 @@ export function renderPage3Domestic(container, app) {
             </div>
         </section>
 
-        <!-- 4. 科研项目（与页面 5 科技树联动） -->
+        <!-- 4. 科研项目（与页面 6 科技树联动） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
                 <h3><i class="fa-solid fa-flask"></i> 4. 科研项目 <span class="hoi4m-badge ${usedSlots > effectiveSlots ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 ${usedSlots} / ${effectiveSlots}${facBonus.extraResearchSlots > 0 ? `（基础 ${baseSlots} + 设施 ${facBonus.extraResearchSlots}）` : ''}</span> <span class="hoi4m-badge hoi4m-badge-ok">总速度 +${resBonus}%</span></h3>

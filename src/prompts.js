@@ -52,10 +52,13 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 【情报机构等级参考（1–5 级）】
 - 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
 
-【军工巨头、国策与科技树数量要求】
-- mios（军工巨头）：请务必生成 **5 个** 贴合该国背景的专属军工巨头（尽量覆盖陆战装甲、海军舰艇、航空战机、导弹/航天、电子雷达等不同领域）。
-- 国策：开局填表**只需生成 1 个正在进行中的 currentFocus**（完整约 40 个节点的国策树会在国策树页面单独生成）。
-- 科技树（techTree）：请顺带按当前剧本时代设计 **10 个科技分支（branches）× 每类 5 代（nodes，共 50 个简洁节点）**，这样页面 3 科研项目与页面 5 科技树开局即可完全联动（如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！）。节点字段保持简洁避免超长截断。`;
+【开局一次性生成范围（非常重要）】
+本次开局填表请一次性完整生成以下 **3 大模块**：
+1. **页面 3「国内现状」**：overview（含 3~5 个国家精神）、laws、economy、military（各军种/高级军备/核武）、research（科研槽与在研/已掌握代表科技）、espionage（机构 1~5 级）、issues、cabinet（完整 9 人含三军总司令专属特性）、mios（**5 个**不同领域军工巨头）、以及 **1 个正在进行中的 currentFocus**。
+2. **页面 4「国际外交」**：diplomacy（worldTension、overlords 宗主国、allies、rivals、atWar、organizations、sanctions、treaties；完全主权国家 overlords 留空数组 []，如受驻军/安保条约主导则填写对应宗主国对象）。
+3. **页面 6「初版科技树」**：techTree（按当前剧本时代设计 **10 个科技分支 branches × 每类 5 代 nodes，共 50 个简洁节点**；如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！节点字段保持简洁避免超长截断）。
+
+（完整约 40 个节点的国策树会在页面 5「国策树」单独生成。）`;
 
     const userPrompt = `请为以下国家生成开局完整状态 JSON：
 - 国家：${countryName}
@@ -200,9 +203,11 @@ export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, 
 请严格遵循以下规则：
 1. 【基准锁定】你必须以【当前国家状态摘要】（上一轮已写入世界书的全部既有数据）作为唯一基准进行增量推演，绝不可无视、遗忘或擅自推翻既有数值与设定。
 2. 【增量更新】仅根据【最近聊天记录】中新发生的剧情事实，输出发生变化的状态字段（Delta / 新增 / 移除）；聊天未提及的模块一律填 0、null 或空数组，保持原样。
-3. 【本地硬公式协作】工厂占用、国策剩余天数、科研进度、建造进度、军工产量、太空任务、决议读条、私人控股组织月收益与控制力增长、以及巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要判断 daysPassed 与剧情/叙事导致的变化！
+3. 【全 13 页分工协作（勿重复结算本地硬公式）】
+   - 本地硬公式自动按 daysPassed 结算：日期推进、页面 5 国策进度、页面 6 科技树进度与解锁、页面 3 临时科研与情报机构升级、页面 8 工业建造与军工产线产出及巨头经验、页面 9 太空任务进度、页面 10 实验设施与特殊计划进度、页面 11 决议读条完成效果、页面 12 组织月收益与私人控制力增长。
+   - 由你根据剧情增量更新：页面 2（daysPassed/DEFCON 建议）、页面 3（概览/精神/法令/工厂/GDP/增速/债务/新军备/核武/可用间谍/敌方行动/国内问题）、页面 4（全球紧张度/宗主国/盟友/对手/交战/国际组织/制裁/条约）、页面 5（社会撕裂度/隐藏危机国策触发）、页面 9（突发大量发射或反卫星打击时的在轨卫星变动）、页面 10（突破点奖惩/原型试制事件）、页面 12（剧情导致的私人资金奖惩）、页面 13（世界新闻头版快讯）。
 4. 【特殊计划原型推演】若状态摘要中有特殊计划处于“原型试制”阶段，请视剧情合理推演试验进展、突破、泄密或事故（写入 specialPrototypeOutcome）。
-5. 【全球头条与剧变触发】若聊天中发生值得载入史册的重大事件，可填写 newsHeadline 生成一条头版新闻（否则填 null）；若发生核打击、政变、重大战争爆发等剧变，可将 triggerHiddenFocus 设为 true 并说明原因。
+5. 【全球头条与剧变触发】若聊天中发生值得载入史册的重大事件，可填写 newsHeadline 生成一条头版新闻（否则填 null）；若发生核打击、政变、重大战争爆发等剧变，可将 triggerHiddenFocus 设为 true 并说明原因（隐藏国策仅作为约 10 个危机补充节点，不会作废已完成国策及其加成）。
 6. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
 
     const userPrompt = `【当前 DEFCON 档位与推演准则】
@@ -237,7 +242,13 @@ ${chatContextText || '（暂无新消息）'}
     "militaryFactoriesDelta": 0,
     "economyState": null,
     "gdp": null,
+    "growthRate": null,
+    "debtRatio": null,
     "cashDelta": 0,
+    "notes": null
+  },
+  "militaryPatch": {
+    "advancedWeaponsAdd": [],
     "notes": null
   },
   "diplomacyPatch": {
@@ -248,8 +259,12 @@ ${chatContextText || '（暂无新消息）'}
     "addRivals": [],
     "addAtWar": [],
     "removeNames": [],
+    "addOrganizations": [],
+    "removeOrganizationNames": [],
     "addSanctions": [],
-    "addTreaties": []
+    "removeSanctionTargets": [],
+    "addTreaties": [],
+    "removeTreatyNames": []
   },
   "nukesPatch": {
     "status": null,
@@ -259,7 +274,11 @@ ${chatContextText || '（暂无新消息）'}
   },
   "espionagePatch": {
     "enemyActions": null,
-    "focus": null
+    "focus": null,
+    "availableSpiesDelta": 0
+  },
+  "spacePatch": {
+    "satellitesDelta": 0
   },
   "breakthroughDelta": 0,
   "specialPrototypeOutcome": null,
@@ -273,8 +292,9 @@ ${chatContextText || '（暂无新消息）'}
   "hiddenFocusReason": "",
   "newsHeadline": null
 }
-注：若要生成 newsHeadline，请用对象：{ "headline": "标题", "source": "媒体名", "subhead": "导语", "body": "正文", "reactions": "国际反应", "category": "综合|军事|外交|经济|科技|危机" }。
+注：newsHeadline（仅重大事件填对象，否则填 null）：{ "headline": "标题", "source": "媒体名", "subhead": "导语", "body": "正文", "reactions": "国际反应", "category": "综合|军事|外交|经济|科技|危机" }。
 注：lawsPatch 仅在剧情确实修法时填英文 key（conscription: volunteer|limited|extensive|service|scraping；economyMob: civilian|early|partial|war|total；trade: free|export|limited|closed），否则填 null。
+注：militaryPatch.advancedWeaponsAdd 元素格式 { "name": "武器名", "desc": "战略作用" }；diplomacyPatch.addOrganizations 元素 { "name": "组织名", "role": "成员/常任", "note": "" }；addSanctions 元素 { "direction": "imposed|received", "target": "对象国", "content": "内容" }；addTreaties 元素 { "name": "条约名", "partners": "缔约国", "note": "" }。
 注：specialPrototypeOutcome 仅在存在原型试制特殊计划且产生进展/事故时填 { "projectName": "项目名", "outcome": "试验/事故/泄密结果简述" }，否则填 null。`;
 
     return { systemPrompt, userPrompt };
@@ -297,9 +317,20 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const activeFocusBrief = activeFocus
         ? `${activeFocus.title}（${activeFocus.branch || 'main'}｜剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} / ${activeFocus.days || 70} 天｜效果：${activeFocus.effect || activeFocus.desc || '无'}）`
         : '无';
+    const mainDoneBrief = (state.focusTree?.nodes || [])
+        .filter((n) => n.status === 'completed')
+        .map((n) => `${n.title}${n.effect ? `（${n.effect}）` : ''}`)
+        .join('、') || '无';
     const doneFocusesBrief = activeTreeList.filter((n) => n.status === 'completed').map((n) => n.title).join('、') || '无';
 
-    const systemPrompt = `你是《钢铁雄心4》原版级国策树总设计师。请为指定国家设计结构恢弘、分支齐全、极具策略深度的国策树 JSON。
+    const systemPrompt = hidden
+        ? `你是《钢铁雄心4》危机国策补充设计师。请为指定国家设计一套**作为现有主国策树补充的隐藏危机国策树**（仅生成约 **10 个**，即 8~12 个节点）。
+严格要求：
+- 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
+- **既有主国策树中已完成的国策及其加成绝对不会作废！** 你只需围绕当前突发危机（核打击、政变、重大战争、经济崩盘等）设计约 10 个全新的应急/反击/复仇/破局国策节点作为补充，切勿重复已完成的国策。
+- 所有 prereqIds 与 exclusiveIds 必须引用本次返回的节点 id。
+- 坐标 (x, y) 合理错开避免重叠（x 范围 120~1180，y 范围 60~620）。`
+        : `你是《钢铁雄心4》原版级国策树总设计师。请为指定国家设计结构恢弘、分支齐全、极具策略深度的国策树 JSON。
 严格要求：
 - 仅返回合法 JSON 对象，不含任何 Markdown 或解释文字。
 - 普通主国策树请参考钢4原版完整架构，**生成约 40 个国策节点（36~44 个）**，全面覆盖以下分支：
@@ -314,11 +345,12 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
 - 若页面 3 存在“正在进行中的国策”，请在本次国策树中承接并保留该国策作为起点之一（尽量匹配其名称与进度）。`;
 
     const userPrompt = hidden
-        ? `请为【${country}】（${date}，当前意识形态：${ideology}）生成一套**隐藏国策树**。
+        ? `请为【${country}】（${date}，当前意识形态：${ideology}）生成一套**约 10 个危机国策的隐藏补充路线**。
 触发原因：${reason || '发生剧烈政局变化或极端外部打击（如核打击/政变）'}
+- **已完成的现有主线国策（全部保留且加成永久生效，绝不作废，请勿重复）**：${mainDoneBrief}
 - 当前正在进行中的国策：${activeFocusBrief}
 ${extraPrompt ? `- 玩家补充设定：${extraPrompt}` : ''}
-要求：生成 10~14 个节点，branch 使用 "hidden" 或 "final"，体现极端/危机/破局路线。
+要求：仅生成 **约 10 个（8~12 个）** 危机补充节点，branch 使用 "hidden" 或 "final"，体现紧急响应、反击、清算、重建或极端转向。
 
 JSON 格式：
 {
@@ -602,7 +634,7 @@ export function buildDecisionsPrompts({ state }) {
         .join('\n') || '- 无';
 
     const systemPrompt = `你是《钢铁雄心4》国家决议（Decisions）设计师。
-请结合目标国家当前剧本时间、社会撕裂度、面临的国内问题以及**页面 10 中已有的决议清单**，设计 4~5 条可供玩家花费政治点数（PP）读条执行的专属国家决议。
+请结合目标国家当前剧本时间、社会撕裂度、面临的国内问题以及**页面 11 中已有的决议清单**，设计 4~5 条可供玩家花费政治点数（PP）读条执行的专属国家决议。
 严格要求：
 - 不要与下方“当前已有决议”重复或雷同，应补充具有国家特色与当前局势针对性的新决议！
 - 严格返回合法 JSON 对象，不要附加解释文字。
@@ -613,7 +645,7 @@ export function buildDecisionsPrompts({ state }) {
 社会撕裂度：${rift}%
 当前国内问题：${issues}
 ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
-【页面 10 当前已有决议（请避免重复）】
+【页面 11 当前已有决议（请避免重复）】
 ${existingDecisions}
 
 请严格按以下 JSON 格式返回：
@@ -811,7 +843,7 @@ ${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
 - 正在研究：${page3Active}
 - 已掌握代表科技：${page3Done}
 
-【页面 5 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
+【页面 6 当前已有科技树节点（共 ${(state.techTree?.nodes || []).length} 个）】
 ${existingTree}
 
 严格按以下 JSON 格式返回（10 个 branches × 各 5 代 = 50 个 nodes）：

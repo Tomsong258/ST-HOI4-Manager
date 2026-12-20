@@ -82,6 +82,24 @@ export function renderPage4Focus(container, app) {
             </div>
         </div>
 
+        ${ft.activeTree === 'hidden' ? (() => {
+            const preservedMain = (ft.nodes || []).filter((n) => n.status === 'completed');
+            return `
+        <div class="hoi4m-card" style="border-left:3px solid #d4a63a;padding:10px 12px;">
+            <div class="hoi4m-flex-between" style="align-items:center;flex-wrap:wrap;gap:6px;">
+                <strong><i class="fa-solid fa-shield-heart" style="color:#d4a63a;"></i> 隐藏危机补充模式：已永久保留主线已完成国策 ${preservedMain.length} 项（所有加成继续生效，不会作废）</strong>
+                ${ft.hiddenTreeReason ? `<span class="hoi4m-badge hoi4m-badge-danger">触发原因：${escapeHtml(ft.hiddenTreeReason)}</span>` : ''}
+            </div>
+            ${preservedMain.length ? `
+            <details class="hoi4m-details" style="margin-top:6px;">
+                <summary>查看已保留的主线国策加成明细</summary>
+                <div class="hoi4m-inline-group" style="flex-wrap:wrap;gap:6px;margin-top:6px;">
+                    ${preservedMain.map((n) => `<span class="hoi4m-badge hoi4m-badge-ok" title="${escapeHtml(n.effect || n.desc || '')}">✓ ${escapeHtml(n.title)}${n.effect ? `（${escapeHtml(n.effect)}）` : ''}</span>`).join('')}
+                </div>
+            </details>` : ''}
+        </div>`;
+        })() : ''}
+
         ${ft.pendingEvent ? `
         <div class="hoi4m-alert-banner">
             <div>
@@ -156,14 +174,15 @@ export function renderPage4Focus(container, app) {
     // AI generate hidden focus tree
     container.querySelector('#hoi4m-ft-ai-hidden')?.addEventListener('click', async () => {
         const ok = await showModal({
-            title: '生成隐藏国策树',
+            title: '生成隐藏危机补充国策（约 10 个）',
             bodyHtml: `
+                <p>将生成约 <strong>10 个</strong>危机国策作为现有主国策树的<strong>补充</strong>；主线中已完成的国策及其加成<strong>不会作废</strong>。</p>
                 <p>请输入触发隐藏路线的剧烈事件原因（如“首都遭遇核打击，复仇派掌权”）：</p>
                 <textarea id="hoi4m-hidden-reason-inp" class="hoi4m-textarea" rows="3" placeholder="例如：遭遇外部核打击，建制派崩溃，极端复仇派夺权">${escapeHtml(ft.hiddenTreeReason || '')}</textarea>
             `,
             buttons: [
                 { label: '取消', value: null, variant: 'secondary' },
-                { label: '生成隐藏路线', value: 'go', variant: 'danger' },
+                { label: '生成隐藏补充路线', value: 'go', variant: 'danger' },
             ],
         });
         if (ok !== 'go') return;
