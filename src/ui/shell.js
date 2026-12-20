@@ -8,6 +8,7 @@ import { clamp, escapeHtml, showToast } from '../utils/dom.js';
 import { renderPage1Api } from './pages/page1-api.js';
 import { renderPage2Settings } from './pages/page2-settings.js';
 import { renderPage3Domestic } from './pages/page3-domestic.js';
+import { renderPageDiplomacy } from './pages/page-diplomacy.js';
 import { renderPage4Focus } from './pages/page4-focus.js';
 import { renderPageTechTree } from './pages/page-techtree.js';
 import { renderPage5Designer } from './pages/page5-designer.js';
@@ -22,6 +23,7 @@ const PAGES = [
     { id: 'api', label: '接口配置', icon: 'fa-plug', render: renderPage1Api },
     { id: 'settings', label: '设置/填表', icon: 'fa-sliders', render: renderPage2Settings },
     { id: 'domestic', label: '国内现状', icon: 'fa-landmark', render: renderPage3Domestic },
+    { id: 'diplomacy', label: '国际外交', icon: 'fa-globe', render: renderPageDiplomacy },
     { id: 'focus', label: '国策树', icon: 'fa-diagram-project', render: renderPage4Focus },
     { id: 'techtree', label: '科技树', icon: 'fa-microchip', render: renderPageTechTree },
     { id: 'designer', label: '装备设计', icon: 'fa-wrench', render: renderPage5Designer },

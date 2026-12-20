@@ -20,10 +20,11 @@ import {
     estimateEspionageSuccessPct,
     getAgencyTier,
     getCurrentFocusNode,
+    getEffectiveTotalResearchSlots,
     getFactoryUsage,
     getSpecialFacilityBonuses,
     getTotalResearchSpeedBonus,
-    syncDefconWithTension,
+    recomputeTechAvailability,
 } from '../../engine.js';
 import { addHistoryLog } from '../../state.js';
 import { clamp, escapeHtml, showToast, toNumber, uid } from '../../utils/dom.js';
@@ -34,6 +35,10 @@ export function renderPage3Domestic(container, app) {
     const state = app.state;
     if (!Array.isArray(state.cabinetPool)) state.cabinetPool = [];
     if (!state.laws) state.laws = { conscription: 'volunteer', economyMob: 'civilian', trade: 'export' };
+    if (!Array.isArray(state.diplomacy.overlords)) state.diplomacy.overlords = [];
+    if (!Array.isArray(state.diplomacy.allies)) state.diplomacy.allies = [];
+    if (!Array.isArray(state.diplomacy.rivals)) state.diplomacy.rivals = [];
+    if (!Array.isArray(state.diplomacy.atWar)) state.diplomacy.atWar = [];
     if (!Array.isArray(state.diplomacy.organizations)) state.diplomacy.organizations = [];
     if (!Array.isArray(state.diplomacy.sanctions)) state.diplomacy.sanctions = [];
     if (!Array.isArray(state.diplomacy.treaties)) state.diplomacy.treaties = [];
@@ -45,6 +50,73 @@ export function renderPage3Domestic(container, app) {
     const usage = getFactoryUsage(state);
     const activeFocus = getCurrentFocusNode(state);
     const resBonus = getTotalResearchSpeedBonus(state);
+    const facBonus = getSpecialFacilityBonuses(state);
+    const baseSlots = Math.max(1, Math.round(toNumber(state.research?.totalSlots, 4)));
+    const effectiveSlots = getEffectiveTotalResearchSlots(state);
+    const treeActiveNodes = (state.techTree?.nodes || []).filter((n) => n.status === 'active');
+    const tempActiveNodes = state.research?.active || [];
+    const occupiedResearchItems = [
+        ...treeActiveNodes.map((node) => ({ kind: 'tree', node })),
+        ...tempActiveNodes.map((item, idx) => ({ kind: 'temp', item, idx })),
+    ];
+    const usedSlots = occupiedResearchItems.length;
+    const totalSlotCards = Math.max(effectiveSlots, usedSlots);
+    const slotCardsHtml = Array.from({ length: totalSlotCards }, (_, slotIdx) => {
+        const entry = occupiedResearchItems[slotIdx];
+        const isOverflow = slotIdx >= effectiveSlots;
+        if (!entry) {
+            return `
+                <div class="hoi4m-subcard" style="border:1px dashed rgba(255,255,255,0.22);background:rgba(255,255,255,0.02);padding:10px 12px;">
+                    <div class="hoi4m-flex-between" style="align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div class="hoi4m-inline-group">
+                            <span class="hoi4m-badge">科研槽 #${slotIdx + 1}</span>
+                            <span class="hoi4m-muted">空闲中，可分配新的研发项目</span>
+                        </div>
+                        <div class="hoi4m-inline-group">
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" data-p3-go-tech="1"><i class="fa-solid fa-microchip"></i> 前往科技树选择</button>
+                            <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-p3-add-res="1">+ 在此新建临时研究</button>
+                        </div>
+                    </div>
+                </div>`;
+        }
+        if (entry.kind === 'tree') {
+            const n = entry.node;
+            const pct = Math.min(100, Math.round((toNumber(n.progressDays) / Math.max(1, toNumber(n.days, 80))) * 100));
+            return `
+                <div class="hoi4m-subcard" style="border-color:${isOverflow ? 'rgba(201,56,56,0.7)' : 'rgba(212,166,58,0.6)'};">
+                    <div class="hoi4m-row-item">
+                        <span class="hoi4m-badge ${isOverflow ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 #${slotIdx + 1}${isOverflow ? ' · 超出上限' : ''}</span>
+                        <span class="hoi4m-badge hoi4m-badge-accent">科技树 · 第${n.tier}代</span>
+                        <strong>${escapeHtml(n.title)}</strong>
+                        <span class="hoi4m-muted">${Math.round(n.progressDays || 0)} / ${n.days} 天（${pct}%）</span>
+                        <span class="hoi4m-muted" style="margin-left:auto;">${escapeHtml(n.effect || '')}</span>
+                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-p3-go-tech="1" title="前往科技树查看">查看</button>
+                        <button type="button" class="hoi4m-icon-btn" data-p3-cancel-tree="${escapeHtml(n.id)}" title="取消该科技研发">✕</button>
+                    </div>
+                    <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
+                </div>`;
+        }
+        const r = entry.item;
+        const i = entry.idx;
+        const pct = Math.min(100, Math.round((toNumber(r.progressDays) / Math.max(1, toNumber(r.totalDays, 120))) * 100));
+        return `
+            <div class="hoi4m-subcard" style="${isOverflow ? 'border-color:rgba(201,56,56,0.7);' : ''}">
+                <div class="hoi4m-row-item">
+                    <span class="hoi4m-badge ${isOverflow ? 'hoi4m-badge-danger' : ''}">科研槽 #${slotIdx + 1}${isOverflow ? ' · 超出上限' : ''}</span>
+                    <input class="hoi4m-input hoi4m-w-md" data-arr="res" data-idx="${i}" data-k="name" value="${escapeHtml(r.name)}" placeholder="科技名称" />
+                    <input class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="category" value="${escapeHtml(r.category)}" placeholder="分类" />
+                    <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(r.progressDays || 0))}" title="已推进天数" />
+                    <span class="hoi4m-muted">/</span>
+                    <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(r.totalDays)}" title="总天数" />
+                    <select class="hoi4m-select hoi4m-w-sm" data-arr="res" data-idx="${i}" data-k="mioId">
+                        <option value="">不绑定巨头</option>
+                        ${(state.mios || []).map((m) => `<option value="${escapeHtml(m.id)}" ${r.mioId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="hoi4m-icon-btn" data-del="res" data-idx="${i}">✕</button>
+                </div>
+                <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
+            </div>`;
+    }).join('');
     const nukesLocked = state.unlocks?.nukes && !state.unlocks.nukes.unlocked && !state.unlocks.nukes.forceUnlocked;
     const mioLocked = state.unlocks?.mio && !state.unlocks.mio.unlocked && !state.unlocks.mio.forceUnlocked;
 
@@ -62,6 +134,7 @@ export function renderPage3Domestic(container, app) {
                 <p class="hoi4m-muted">所有字段均可直接修改并即时保存；修改完成后可点击右上角“同步世界书”。</p>
             </div>
             <div class="hoi4m-inline-group">
+                <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-p3-go-dip"><i class="fa-solid fa-globe"></i> 国际外交</button>
                 <button type="button" class="hoi4m-btn hoi4m-btn-secondary" id="hoi4m-p3-go-focus">查看国策树</button>
             </div>
         </div>
@@ -228,49 +301,15 @@ export function renderPage3Domestic(container, app) {
         <!-- 4. 科研项目（与页面 5 科技树联动） -->
         <section class="hoi4m-card">
             <div class="hoi4m-card-head">
-                <h3><i class="fa-solid fa-flask"></i> 4. 科研项目（总速度加成 +${resBonus}%${getSpecialFacilityBonuses(state).extraResearchSlots > 0 ? ` · 实验设施 +${getSpecialFacilityBonuses(state).extraResearchSlots} 槽` : ''}）</h3>
+                <h3><i class="fa-solid fa-flask"></i> 4. 科研项目 <span class="hoi4m-badge ${usedSlots > effectiveSlots ? 'hoi4m-badge-danger' : 'hoi4m-badge-accent'}">科研槽 ${usedSlots} / ${effectiveSlots}${facBonus.extraResearchSlots > 0 ? `（基础 ${baseSlots} + 设施 ${facBonus.extraResearchSlots}）` : ''}</span> <span class="hoi4m-badge hoi4m-badge-ok">总速度 +${resBonus}%</span></h3>
                 <div class="hoi4m-inline-group">
-                    <label class="hoi4m-inline-label">基础科研槽 <input type="number" min="1" max="12" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(state.research.totalSlots)}" /></label>
+                    <label class="hoi4m-inline-label">基础科研槽 <input type="number" min="1" max="20" class="hoi4m-input hoi4m-w-xs" data-bind="research.totalSlots" data-num="1" value="${escapeHtml(baseSlots)}" /></label>
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-p3-go-tech"><i class="fa-solid fa-microchip"></i> 前往科技树选择研发</button>
                     <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-research">+ 临时研究</button>
                 </div>
             </div>
             <div class="hoi4m-list">
-                ${(state.techTree?.nodes || []).filter((n) => n.status === 'active').map((n) => {
-                    const pct = Math.min(100, Math.round((toNumber(n.progressDays) / Math.max(1, toNumber(n.days, 80))) * 100));
-                    return `
-                    <div class="hoi4m-subcard" style="border-color:rgba(212,166,58,0.6);">
-                        <div class="hoi4m-row-item">
-                            <span class="hoi4m-badge hoi4m-badge-accent">科技树 · 第${n.tier}代</span>
-                            <strong>${escapeHtml(n.title)}</strong>
-                            <span class="hoi4m-muted">${Math.round(n.progressDays || 0)} / ${n.days} 天（${pct}%）</span>
-                            <span class="hoi4m-muted" style="margin-left:auto;">${escapeHtml(n.effect || '')}</span>
-                        </div>
-                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
-                    </div>`;
-                }).join('')}
-                ${(state.research.active || []).map((r, i) => {
-                    const pct = Math.min(100, Math.round((toNumber(r.progressDays) / Math.max(1, toNumber(r.totalDays, 120))) * 100));
-                    return `
-                    <div class="hoi4m-subcard">
-                        <div class="hoi4m-row-item">
-                            <input class="hoi4m-input hoi4m-w-md" data-arr="res" data-idx="${i}" data-k="name" value="${escapeHtml(r.name)}" placeholder="科技名称" />
-                            <input class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="category" value="${escapeHtml(r.category)}" placeholder="分类" />
-                            <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="progressDays" data-num="1" value="${escapeHtml(Math.round(r.progressDays || 0))}" title="已推进天数" />
-                            <span class="hoi4m-muted">/</span>
-                            <input type="number" class="hoi4m-input hoi4m-w-xs" data-arr="res" data-idx="${i}" data-k="totalDays" data-num="1" value="${escapeHtml(r.totalDays)}" title="总天数" />
-                            <select class="hoi4m-select hoi4m-w-sm" data-arr="res" data-idx="${i}" data-k="mioId">
-                                <option value="">不绑定巨头</option>
-                                ${(state.mios || []).map((m) => `<option value="${escapeHtml(m.id)}" ${r.mioId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
-                            </select>
-                            <button type="button" class="hoi4m-icon-btn" data-del="res" data-idx="${i}">✕</button>
-                        </div>
-                        <div class="hoi4m-progress"><div class="hoi4m-progress-bar" style="width:${pct}%"></div></div>
-                    </div>`;
-                }).join('')}
-                ${(!(state.techTree?.nodes || []).some((n) => n.status === 'active') && !(state.research.active || []).length)
-                    ? '<p class="hoi4m-muted">当前无正在研究的科技，点击右上“前往科技树选择研发”会自动联动显示在此。</p>'
-                    : ''}
+                ${slotCardsHtml}
             </div>
             <details class="hoi4m-details">
                 <summary>已研究的科技（科技树 ${(state.techTree?.nodes || []).filter((n) => n.status === 'completed').length} + 存档记录 ${(state.research.completed || []).length}）</summary>
@@ -378,68 +417,32 @@ export function renderPage3Domestic(container, app) {
 
             <section class="hoi4m-card">
                 <div class="hoi4m-card-head">
-                    <h3><i class="fa-solid fa-handshake"></i> 7. 外交状态、国际组织与条约</h3>
-                    <label class="hoi4m-inline-label">全球紧张度 <strong>${clamp(state.diplomacy.worldTension ?? 25, 0, 100)}%</strong>
-                        <input type="range" min="0" max="100" data-bind="diplomacy.worldTension" data-num="1" value="${escapeHtml(state.diplomacy.worldTension ?? 25)}" style="width:110px;" />
-                    </label>
+                    <h3><i class="fa-solid fa-globe"></i> 7. 国际外交摘要</h3>
+                    <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-accent" id="hoi4m-p3-go-dip-card">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> 前往国际外交页面
+                    </button>
                 </div>
-                ${renderDipGroup('当前盟友', 'allies', state.diplomacy.allies)}
-                ${renderDipGroup('竞争对手', 'rivals', state.diplomacy.rivals)}
-                ${renderDipGroup('交战国', 'atWar', state.diplomacy.atWar)}
-
-                <div class="hoi4m-sub-section" style="margin-top:8px;">
-                    <div class="hoi4m-card-head">
-                        <strong>国际组织成员资格</strong>
-                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-org">+ 添加组织</button>
+                <div class="hoi4m-grid-3" style="margin-bottom:8px;">
+                    <div class="hoi4m-subcard" style="padding:8px 10px;">
+                        <small class="hoi4m-muted">全球紧张度</small>
+                        <div style="font-size:18px;font-weight:700;">${clamp(state.diplomacy.worldTension ?? 25, 0, 100)}%</div>
                     </div>
-                    <div class="hoi4m-list">
-                        ${state.diplomacy.organizations.map((o, i) => `
-                            <div class="hoi4m-row-item">
-                                <input class="hoi4m-input hoi4m-w-sm" data-arr="orgs" data-idx="${i}" data-k="name" value="${escapeHtml(o.name)}" placeholder="如 联合国/北约/金砖" />
-                                <input class="hoi4m-input hoi4m-w-xs" data-arr="orgs" data-idx="${i}" data-k="role" value="${escapeHtml(o.role || '')}" placeholder="身份/席位" />
-                                <input class="hoi4m-input hoi4m-flex-1" data-arr="orgs" data-idx="${i}" data-k="note" value="${escapeHtml(o.note || '')}" placeholder="备注" />
-                                <button type="button" class="hoi4m-icon-btn" data-del="orgs" data-idx="${i}">✕</button>
-                            </div>
-                        `).join('') || '<span class="hoi4m-muted">无</span>'}
+                    <div class="hoi4m-subcard" style="padding:8px 10px;">
+                        <small class="hoi4m-muted">宗主国</small>
+                        <div style="font-weight:600;">${escapeHtml(state.diplomacy.overlords.map((x) => x.name).join('、') || '独立自主')}</div>
+                    </div>
+                    <div class="hoi4m-subcard" style="padding:8px 10px;">
+                        <small class="hoi4m-muted">交战 / 对手 / 盟友</small>
+                        <div>
+                            <span class="hoi4m-badge ${state.diplomacy.atWar.length ? 'hoi4m-badge-danger' : ''}">战 ${state.diplomacy.atWar.length}</span>
+                            <span class="hoi4m-badge">敌 ${state.diplomacy.rivals.length}</span>
+                            <span class="hoi4m-badge hoi4m-badge-ok">盟 ${state.diplomacy.allies.length}</span>
+                        </div>
                     </div>
                 </div>
-
-                <div class="hoi4m-sub-section" style="margin-top:8px;">
-                    <div class="hoi4m-card-head">
-                        <strong>制裁与禁运清单</strong>
-                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-sanc">+ 添加制裁</button>
-                    </div>
-                    <div class="hoi4m-list">
-                        ${state.diplomacy.sanctions.map((sc, i) => `
-                            <div class="hoi4m-row-item">
-                                <select class="hoi4m-select hoi4m-w-xs" data-arr="sanctions" data-idx="${i}" data-k="direction">
-                                    <option value="imposed" ${sc.direction === 'imposed' ? 'selected' : ''}>本国发起</option>
-                                    <option value="received" ${sc.direction === 'received' ? 'selected' : ''}>本国遭受</option>
-                                </select>
-                                <input class="hoi4m-input hoi4m-w-sm" data-arr="sanctions" data-idx="${i}" data-k="target" value="${escapeHtml(sc.target)}" placeholder="对象国家" />
-                                <input class="hoi4m-input hoi4m-flex-1" data-arr="sanctions" data-idx="${i}" data-k="content" value="${escapeHtml(sc.content || '')}" placeholder="制裁内容（芯片/能源/金融）" />
-                                <button type="button" class="hoi4m-icon-btn" data-del="sanctions" data-idx="${i}">✕</button>
-                            </div>
-                        `).join('') || '<span class="hoi4m-muted">无</span>'}
-                    </div>
-                </div>
-
-                <div class="hoi4m-sub-section" style="margin-top:8px;">
-                    <div class="hoi4m-card-head">
-                        <strong>外交条约 / 军火贸易 / 租借法案</strong>
-                        <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" id="hoi4m-add-treaty">+ 添加条约</button>
-                    </div>
-                    <div class="hoi4m-list">
-                        ${state.diplomacy.treaties.map((tr, i) => `
-                            <div class="hoi4m-row-item">
-                                <input class="hoi4m-input hoi4m-w-sm" data-arr="treaties" data-idx="${i}" data-k="name" value="${escapeHtml(tr.name)}" placeholder="条约名" />
-                                <input class="hoi4m-input hoi4m-w-sm" data-arr="treaties" data-idx="${i}" data-k="partners" value="${escapeHtml(tr.partners || '')}" placeholder="缔约国" />
-                                <input class="hoi4m-input hoi4m-flex-1" data-arr="treaties" data-idx="${i}" data-k="note" value="${escapeHtml(tr.note || '')}" placeholder="条款说明" />
-                                <button type="button" class="hoi4m-icon-btn" data-del="treaties" data-idx="${i}">✕</button>
-                            </div>
-                        `).join('') || '<span class="hoi4m-muted">无</span>'}
-                    </div>
-                </div>
+                <p class="hoi4m-muted" style="margin:0;">
+                    国际组织 <strong>${state.diplomacy.organizations.length}</strong> 个 · 制裁与禁运 <strong>${state.diplomacy.sanctions.length}</strong> 项 · 外交条约/军贸 <strong>${state.diplomacy.treaties.length}</strong> 份。完整外交行动、宗主国管理与条约编辑已独立至“<strong>国际外交</strong>”页面。
+                </p>
             </section>
         </div>
 
@@ -587,13 +590,12 @@ export function renderPage3Domestic(container, app) {
             if (el.dataset.bool) obj[key] = el.checked;
             else if (el.dataset.num) obj[key] = toNumber(el.value, 0);
             else obj[key] = el.value;
-            if (el.dataset.bind === 'diplomacy.worldTension') {
-                const defRes = syncDefconWithTension(state);
-                if (defRes.changed) showToast(`全球紧张度变化：自动切换为 DEFCON ${defRes.level}`, 'info');
+            if (el.dataset.bind === 'research.totalSlots') {
+                obj[key] = clamp(Math.round(toNumber(el.value, 1)), 1, 20);
             }
             app.saveState();
             app.refreshHeader();
-            if (el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind === 'espionage.agencyLevel' || el.dataset.bind.startsWith('laws.') || el.dataset.bind === 'diplomacy.worldTension') {
+            if (el.dataset.bind === 'research.totalSlots' || el.dataset.bind === 'economy.civilianFactories' || el.dataset.bind === 'economy.militaryFactories' || el.dataset.bind === 'military.nukes.sanctioned' || el.dataset.bind === 'espionage.agencyLevel' || el.dataset.bind.startsWith('laws.')) {
                 renderPage3Domestic(container, app);
             }
         });
@@ -608,12 +610,6 @@ export function renderPage3Domestic(container, app) {
         ops: state.espionage.operations,
         issues: state.issues,
         cabinet: state.cabinet,
-        allies: state.diplomacy.allies,
-        rivals: state.diplomacy.rivals,
-        atWar: state.diplomacy.atWar,
-        orgs: state.diplomacy.organizations,
-        sanctions: state.diplomacy.sanctions,
-        treaties: state.diplomacy.treaties,
     };
 
     container.querySelectorAll('[data-arr]').forEach((el) => {
@@ -646,9 +642,6 @@ export function renderPage3Domestic(container, app) {
         ['#hoi4m-add-research', () => state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' })],
         ['#hoi4m-add-op', () => state.espionage.operations.push({ id: uid('op'), target: '目标国家', targetLevel: 3, type: '保护政要', spyCount: 1, status: 'active', progressDays: 0, totalDays: 60, note: '' })],
         ['#hoi4m-add-issue', () => state.issues.push({ id: uid('iss'), title: '新国内问题', desc: '', severity: 'medium' })],
-        ['#hoi4m-add-org', () => state.diplomacy.organizations.push({ id: uid('org'), name: '新国际组织', role: '成员国', status: 'active', note: '' })],
-        ['#hoi4m-add-sanc', () => state.diplomacy.sanctions.push({ id: uid('sanc'), direction: 'imposed', target: '目标国', content: '', note: '' })],
-        ['#hoi4m-add-treaty', () => state.diplomacy.treaties.push({ id: uid('trt'), name: '新条约/军贸协议', partners: '', type: '条约', note: '' })],
         ['#hoi4m-add-mio', () => state.mios.push({
             id: uid('mio'),
             name: '新军工巨头',
@@ -672,11 +665,25 @@ export function renderPage3Domestic(container, app) {
         });
     }
 
-    container.querySelectorAll('[data-add-dip]').forEach((btn) => {
+    container.querySelectorAll('[data-p3-go-tech]').forEach((btn) => {
+        btn.addEventListener('click', () => app.navigate('techtree'));
+    });
+    container.querySelectorAll('[data-p3-add-res]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const key = btn.dataset.addDip;
-            state.diplomacy[key].push({ id: uid('dip'), name: '国家名', note: '' });
+            state.research.active.push({ id: uid('res'), name: '新科技项目', category: '综合', totalDays: 120, progressDays: 0, mioId: '', desc: '' });
             app.saveState();
+            renderPage3Domestic(container, app);
+        });
+    });
+    container.querySelectorAll('[data-p3-cancel-tree]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const node = (state.techTree?.nodes || []).find((n) => n.id === btn.dataset.p3CancelTree);
+            if (!node) return;
+            node.status = 'available';
+            node.progressDays = 0;
+            recomputeTechAvailability(state);
+            app.saveState({ immediate: true });
+            showToast(`已取消研发：${node.title}`, 'info');
             renderPage3Domestic(container, app);
         });
     });
@@ -870,6 +877,8 @@ export function renderPage3Domestic(container, app) {
         app.saveState();
         renderPage3Domestic(container, app);
     });
+    container.querySelector('#hoi4m-p3-go-dip')?.addEventListener('click', () => app.navigate('diplomacy'));
+    container.querySelector('#hoi4m-p3-go-dip-card')?.addEventListener('click', () => app.navigate('diplomacy'));
     container.querySelector('#hoi4m-p3-go-focus')?.addEventListener('click', () => app.navigate('focus'));
     container.querySelector('#hoi4m-p3-go-tech')?.addEventListener('click', () => app.navigate('techtree'));
 
@@ -913,24 +922,4 @@ function renderSelectOptions(options, currentValue) {
     return list
         .map((v) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(v)}</option>`)
         .join('');
-}
-
-function renderDipGroup(label, key, list) {
-    return `
-        <div class="hoi4m-sub-section" style="margin-top:8px;">
-            <div class="hoi4m-card-head">
-                <strong>${label}</strong>
-                <button type="button" class="hoi4m-btn hoi4m-btn-sm hoi4m-btn-secondary" data-add-dip="${key}">+ 添加</button>
-            </div>
-            <div class="hoi4m-list">
-                ${(list || []).map((x, i) => `
-                    <div class="hoi4m-row-item">
-                        <input class="hoi4m-input hoi4m-w-sm" data-arr="${key}" data-idx="${i}" data-k="name" value="${escapeHtml(x.name)}" placeholder="国家名" />
-                        <input class="hoi4m-input hoi4m-flex-1" data-arr="${key}" data-idx="${i}" data-k="note" value="${escapeHtml(x.note)}" placeholder="关系说明" />
-                        <button type="button" class="hoi4m-icon-btn" data-del="${key}" data-idx="${i}">✕</button>
-                    </div>
-                `).join('') || '<span class="hoi4m-muted">无</span>'}
-            </div>
-        </div>
-    `;
 }

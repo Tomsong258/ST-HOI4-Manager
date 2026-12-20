@@ -209,6 +209,14 @@ export async function initializeCountryFromAI(app) {
             worldTension: parsed.diplomacy.worldTension !== undefined
                 ? clamp(toNumber(parsed.diplomacy.worldTension, 25), 0, 100)
                 : (state.diplomacy?.worldTension ?? 25),
+            overlords: Array.isArray(parsed.diplomacy.overlords)
+                ? parsed.diplomacy.overlords.map((x) => ({
+                    id: uid('ovl'),
+                    name: typeof x === 'string' ? x : (x?.name || ''),
+                    controlLevel: typeof x === 'string' ? '驻军/安保条约' : (x?.controlLevel || '驻军/安保条约'),
+                    note: typeof x === 'string' ? '' : (x?.note || ''),
+                })).filter((x) => x.name)
+                : (state.diplomacy?.overlords || []),
             allies: mapDip(parsed.diplomacy.allies),
             rivals: mapDip(parsed.diplomacy.rivals),
             atWar: mapDip(parsed.diplomacy.atWar),
@@ -472,6 +480,17 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         }
     }
 
+    if (parsed.lawsPatch && typeof parsed.lawsPatch === 'object') {
+        const lp = parsed.lawsPatch;
+        const validCons = new Set(['volunteer', 'limited', 'extensive', 'service', 'scraping']);
+        const validEcon = new Set(['civilian', 'early', 'partial', 'war', 'total']);
+        const validTrade = new Set(['free', 'export', 'limited', 'closed']);
+        if (!state.laws) state.laws = { conscription: 'volunteer', economyMob: 'civilian', trade: 'export' };
+        if (lp.conscription && validCons.has(lp.conscription)) state.laws.conscription = lp.conscription;
+        if (lp.economyMob && validEcon.has(lp.economyMob)) state.laws.economyMob = lp.economyMob;
+        if (lp.trade && validTrade.has(lp.trade)) state.laws.trade = lp.trade;
+    }
+
     if (parsed.economyPatch) {
         const ep = parsed.economyPatch;
         state.economy.civilianFactories = Math.max(0, toNumber(state.economy.civilianFactories, 0) + toNumber(ep.civilianFactoriesDelta, 0));
@@ -479,10 +498,35 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         if (ep.economyState) state.economy.economyState = ep.economyState;
         if (ep.gdp) state.economy.gdp = ep.gdp;
         if (ep.notes) state.economy.notes = ep.notes;
+        if (toNumber(ep.cashDelta, 0) !== 0 && state.acquisitions) {
+            state.acquisitions.cash = Number((toNumber(state.acquisitions.cash, 0) + toNumber(ep.cashDelta, 0)).toFixed(2));
+        }
     }
 
     if (parsed.diplomacyPatch) {
         const dp = parsed.diplomacyPatch;
+        if (!Array.isArray(state.diplomacy.overlords)) state.diplomacy.overlords = [];
+        if (!Array.isArray(state.diplomacy.sanctions)) state.diplomacy.sanctions = [];
+        if (!Array.isArray(state.diplomacy.treaties)) state.diplomacy.treaties = [];
+        if (toNumber(dp.worldTensionDelta, 0) !== 0) {
+            state.diplomacy.worldTension = clamp(toNumber(state.diplomacy.worldTension, 25) + toNumber(dp.worldTensionDelta, 0), 0, 100);
+        }
+        if (Array.isArray(dp.removeOverlordNames) && dp.removeOverlordNames.length) {
+            const ovRm = new Set(dp.removeOverlordNames);
+            state.diplomacy.overlords = state.diplomacy.overlords.filter((x) => !ovRm.has(x.name));
+        }
+        if (Array.isArray(dp.addOverlords)) {
+            for (const item of dp.addOverlords) {
+                const name = typeof item === 'string' ? item : item?.name;
+                if (!name || state.diplomacy.overlords.some((x) => x.name === name)) continue;
+                state.diplomacy.overlords.push({
+                    id: uid('ovl'),
+                    name,
+                    controlLevel: typeof item === 'string' ? '驻军/安保条约' : (item.controlLevel || '驻军/安保条约'),
+                    note: typeof item === 'string' ? '' : (item.note || ''),
+                });
+            }
+        }
         const removeSet = new Set(Array.isArray(dp.removeNames) ? dp.removeNames : []);
         const applyList = (key, addArr) => {
             if (removeSet.size) state.diplomacy[key] = state.diplomacy[key].filter((x) => !removeSet.has(x.name));
@@ -497,6 +541,52 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         applyList('allies', dp.addAllies);
         applyList('rivals', dp.addRivals);
         applyList('atWar', dp.addAtWar);
+        if (Array.isArray(dp.addSanctions)) {
+            for (const sc of dp.addSanctions) {
+                if (!sc?.target) continue;
+                state.diplomacy.sanctions.push({
+                    id: uid('sanc'),
+                    direction: sc.direction === 'received' ? 'received' : 'imposed',
+                    target: sc.target,
+                    content: sc.content || '',
+                    note: sc.note || '',
+                });
+            }
+        }
+        if (Array.isArray(dp.addTreaties)) {
+            for (const tr of dp.addTreaties) {
+                if (!tr?.name) continue;
+                state.diplomacy.treaties.push({
+                    id: uid('trt'),
+                    name: tr.name,
+                    partners: tr.partners || '',
+                    type: tr.type || '条约',
+                    note: tr.note || '',
+                });
+            }
+        }
+    }
+
+    if (toNumber(parsed.breakthroughDelta, 0) !== 0 && state.specialProjects) {
+        state.specialProjects.breakthroughPoints = Math.max(
+            0,
+            Number((toNumber(state.specialProjects.breakthroughPoints, 0) + toNumber(parsed.breakthroughDelta, 0)).toFixed(1)),
+        );
+    }
+
+    if (parsed.specialPrototypeOutcome && typeof parsed.specialPrototypeOutcome === 'object' && parsed.specialPrototypeOutcome.outcome) {
+        const spo = parsed.specialPrototypeOutcome;
+        const proj = (state.specialProjects?.projects || []).find((p) => p.name === spo.projectName);
+        if (proj) {
+            proj.prototypeNote = spo.outcome;
+        }
+        addHistoryLog(state, `特殊计划原型动态【${spo.projectName || '绝密项目'}】：${spo.outcome}`, 'warning');
+        advSummary.alerts.push({
+            type: 'warning',
+            code: 'special_prototype_event',
+            title: `特殊计划原型事件：${spo.projectName || '绝密项目'}`,
+            message: spo.outcome,
+        });
     }
 
     if (parsed.nukesPatch) {
@@ -548,6 +638,22 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
             message: `原因：${state.focusTree.hiddenTreeReason}。请前往“国策树”页面生成或切换隐藏国策树。`,
         });
         addHistoryLog(state, `隐藏国策树触发条件达成：${state.focusTree.hiddenTreeReason}`, 'danger');
+    }
+
+    if (parsed.newsHeadline && typeof parsed.newsHeadline === 'object' && parsed.newsHeadline.headline) {
+        if (!Array.isArray(state.worldNews)) state.worldNews = [];
+        const nh = parsed.newsHeadline;
+        state.worldNews.unshift({
+            id: uid('news'),
+            date: state.overview?.date || state.settings?.scenarioDate || '',
+            headline: nh.headline,
+            source: nh.source || '环球战略电讯',
+            subhead: nh.subhead || '',
+            body: nh.body || '',
+            reactions: nh.reactions || '',
+            category: nh.category || '综合',
+            pinned: false,
+        });
     }
 
     if (parsed.summary) {

@@ -28,6 +28,7 @@ function buildLorebookSections(state) {
     const usage = getFactoryUsage(state);
     const activeFocus = getCurrentFocusNode(state);
     const spirits = (ov.nationalSpirits || []).map((s) => `- ${s.name}[${s.type === 'pos' ? '正面' : s.type === 'neg' ? '负面' : '复合'}]${s.effect ? `：${s.effect}` : ''}`).join('\n') || '- 无';
+    const overlords = (state.diplomacy?.overlords || []).map((x) => `${x.name}[${x.controlLevel || '宗主'}]${x.note ? `（${x.note}）` : ''}`).join('；') || '无（独立自主）';
     const allies = (state.diplomacy?.allies || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
     const rivals = (state.diplomacy?.rivals || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
     const atWar = (state.diplomacy?.atWar || []).map((x) => `${x.name}${x.note ? `（${x.note}）` : ''}`).join('；') || '无';
@@ -136,7 +137,7 @@ function buildLorebookSections(state) {
             keys: [ov.countryName || '国家', '总览', '外交', '盟友', '政体', '领导人'],
             constant: true,
             order: 91,
-            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n- 现行法令：征兵【${consLaw}】｜经济动员【${econLaw}】｜贸易【${tradeLaw}】\n- 全球紧张度：${state.diplomacy?.worldTension ?? 25}%\n\n## 核心国家精神\n${spirits}\n\n## 外交状态、国际组织与条约\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}\n- 国际组织：${orgsMd}\n- 制裁与禁运：${sancMd}\n- 外交条约/军贸：${trtMd}`,
+            content: `# 国家总览：${ov.countryName || state.settings?.countryName || '未命名'}\n- 剧本时间：${ov.date || state.settings?.scenarioDate}\n- 领导人：${ov.leader || '未知'}｜政体：${ov.government || '未知'}\n- 执政派系与意识形态：${ov.rulingParty || '未知'} / ${ov.ideology || '未知'}\n- 稳定度：${ov.stability}%｜战争支持度：${ov.warSupport}%｜政治点数 (PP)：${ov.politicalPower}\n- 现行法令：征兵【${consLaw}】｜经济动员【${econLaw}】｜贸易【${tradeLaw}】\n- 全球紧张度：${state.diplomacy?.worldTension ?? 25}%\n\n## 核心国家精神\n${spirits}\n\n## 外交状态、国际组织与条约\n- 宗主国：${overlords}\n- 盟友：${allies}\n- 竞争对手：${rivals}\n- 交战国：${atWar}\n- 国际组织：${orgsMd}\n- 制裁与禁运：${sancMd}\n- 外交条约/军贸：${trtMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.economy,

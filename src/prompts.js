@@ -132,6 +132,7 @@ ${chatContextText ? `- 参考聊天上下文：\n${chatContextText}` : ''}
   },
   "diplomacy": {
     "worldTension": 35,
+    "overlords": [],
     "allies": [{ "name": "盟友国", "note": "关系说明" }],
     "rivals": [{ "name": "竞争对手", "note": "摩擦点" }],
     "atWar": [],
@@ -199,9 +200,10 @@ export function buildTurnUpdatePrompts({ stateSummaryMarkdown, chatContextText, 
 请严格遵循以下规则：
 1. 【基准锁定】你必须以【当前国家状态摘要】（上一轮已写入世界书的全部既有数据）作为唯一基准进行增量推演，绝不可无视、遗忘或擅自推翻既有数值与设定。
 2. 【增量更新】仅根据【最近聊天记录】中新发生的剧情事实，输出发生变化的状态字段（Delta / 新增 / 移除）；聊天未提及的模块一律填 0、null 或空数组，保持原样。
-3. 【本地硬公式协作】工厂占用、国策剩余天数、科研进度、建造进度、军工产量与巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要判断 daysPassed 与剧情/叙事导致的变化！
-4. 【剧变触发】若聊天中发生重大危机（如遭遇核打击、政变、重大战争爆发等），可将 triggerHiddenFocus 设为 true 并说明原因。
-5. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
+3. 【本地硬公式协作】工厂占用、国策剩余天数、科研进度、建造进度、军工产量、太空任务、决议读条、私人控股组织月收益与控制力增长、以及巨头经验会由本地程序按 daysPassed 硬公式自动结算，你只需要判断 daysPassed 与剧情/叙事导致的变化！
+4. 【特殊计划原型推演】若状态摘要中有特殊计划处于“原型试制”阶段，请视剧情合理推演试验进展、突破、泄密或事故（写入 specialPrototypeOutcome）。
+5. 【全球头条与剧变触发】若聊天中发生值得载入史册的重大事件，可填写 newsHeadline 生成一条头版新闻（否则填 null）；若发生核打击、政变、重大战争爆发等剧变，可将 triggerHiddenFocus 设为 true 并说明原因。
+6. 严格返回合法 JSON 对象，不要附加任何说明文字。`;
 
     const userPrompt = `【当前 DEFCON 档位与推演准则】
 ${defcon.prompt}
@@ -212,7 +214,7 @@ ${stateSummaryMarkdown}
 【最近聊天记录】
 ${chatContextText || '（暂无新消息）'}
 
-请返回如下 JSON（无变化的数组/字段可填 null 或空数组，不要编造未发生的剧变）：
+请返回如下 JSON（无变化的数组/字段可填 0、null 或空数组，不要编造未发生的剧变）：
 {
   "daysPassed": 7,
   "dayReason": "简要说明为何推进这些天",
@@ -225,18 +227,29 @@ ${chatContextText || '（暂无新消息）'}
     "addSpirits": [],
     "removeSpiritNames": []
   },
+  "lawsPatch": {
+    "conscription": null,
+    "economyMob": null,
+    "trade": null
+  },
   "economyPatch": {
     "civilianFactoriesDelta": 0,
     "militaryFactoriesDelta": 0,
     "economyState": null,
     "gdp": null,
+    "cashDelta": 0,
     "notes": null
   },
   "diplomacyPatch": {
+    "worldTensionDelta": 0,
+    "addOverlords": [],
+    "removeOverlordNames": [],
     "addAllies": [],
     "addRivals": [],
     "addAtWar": [],
-    "removeNames": []
+    "removeNames": [],
+    "addSanctions": [],
+    "addTreaties": []
   },
   "nukesPatch": {
     "status": null,
@@ -248,6 +261,8 @@ ${chatContextText || '（暂无新消息）'}
     "enemyActions": null,
     "focus": null
   },
+  "breakthroughDelta": 0,
+  "specialPrototypeOutcome": null,
   "newIssues": [
     { "title": "新国内问题", "desc": "描述", "severity": "low|medium|high" }
   ],
@@ -255,8 +270,12 @@ ${chatContextText || '（暂无新消息）'}
   "socialRiftDelta": 0,
   "defconSuggestion": null,
   "triggerHiddenFocus": false,
-  "hiddenFocusReason": ""
-}`;
+  "hiddenFocusReason": "",
+  "newsHeadline": null
+}
+注：若要生成 newsHeadline，请用对象：{ "headline": "标题", "source": "媒体名", "subhead": "导语", "body": "正文", "reactions": "国际反应", "category": "综合|军事|外交|经济|科技|危机" }。
+注：lawsPatch 仅在剧情确实修法时填英文 key（conscription: volunteer|limited|extensive|service|scraping；economyMob: civilian|early|partial|war|total；trade: free|export|limited|closed），否则填 null。
+注：specialPrototypeOutcome 仅在存在原型试制特殊计划且产生进展/事故时填 { "projectName": "项目名", "outcome": "试验/事故/泄密结果简述" }，否则填 null。`;
 
     return { systemPrompt, userPrompt };
 }
@@ -271,7 +290,7 @@ export function buildFocusTreePrompts({ state, hidden = false, reason = '' }) {
     const ecoBrief = `工业水平：${state.economy?.industrialLevel || '未知'}｜经济状态：${state.economy?.economyState || '未知'}｜民工 ${state.economy?.civilianFactories ?? 0} / 军工 ${state.economy?.militaryFactories ?? 0}`;
     const lawBrief = `征兵=${state.laws?.conscription || 'volunteer'} / 经济动员=${state.laws?.economyMob || 'civilian'} / 贸易=${state.laws?.trade || 'export'}`;
     const nukeBrief = `${state.military?.nukes?.status || '未知'}（${state.military?.nukes?.warheads ?? 0} 枚）`;
-    const dipBrief = `紧张度 ${state.diplomacy?.worldTension ?? 25}%；盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}；组织：${(state.diplomacy?.organizations || []).map((x) => x.name).join('、') || '无'}；制裁：${(state.diplomacy?.sanctions || []).map((x) => `${x.direction === 'imposed' ? '发起' : '遭受'}${x.target}`).join('、') || '无'}`;
+    const dipBrief = `紧张度 ${state.diplomacy?.worldTension ?? 25}%；宗主国：${(state.diplomacy?.overlords || []).map((x) => x.name).join('、') || '无'}；盟友：${(state.diplomacy?.allies || []).map((x) => x.name).join('、') || '无'}；对手：${(state.diplomacy?.rivals || []).map((x) => x.name).join('、') || '无'}；交战：${(state.diplomacy?.atWar || []).map((x) => x.name).join('、') || '无'}；组织：${(state.diplomacy?.organizations || []).map((x) => x.name).join('、') || '无'}；制裁：${(state.diplomacy?.sanctions || []).map((x) => `${x.direction === 'imposed' ? '发起' : '遭受'}${x.target}`).join('、') || '无'}`;
 
     const activeTreeList = state.focusTree?.activeTree === 'hidden' ? (state.focusTree?.hiddenNodes || []) : (state.focusTree?.nodes || []);
     const activeFocus = activeTreeList.find((n) => n.id === state.focusTree?.activeFocusId) || null;
@@ -663,6 +682,7 @@ ${chatContextText || '（暂无）'}
 export function buildAcquisitionsPrompts({ state }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const overlords = (state.diplomacy?.overlords || []).map((x) => x.name).filter(Boolean);
     const allies = (state.diplomacy?.allies || []).map((x) => x.name).filter(Boolean);
     const rivals = (state.diplomacy?.rivals || []).map((x) => x.name).filter(Boolean);
     const atWar = (state.diplomacy?.atWar || []).map((x) => x.name).filter(Boolean);
@@ -671,19 +691,36 @@ export function buildAcquisitionsPrompts({ state }) {
     const extraPrompt = String(state.settings?.extraPrompt || '').trim();
     const typeCount = anomaly ? 11 : 10;
 
+    const categoryExamples = [
+        '- investment（收益投资类）：如 三井住友银行、三菱UFJ、高盛集团、黑石集团、中国工商银行、伯克希尔哈撒韦、淡马锡',
+        '- civilian_mfg（民用实业制造类）：如 中国宇树科技、宁德时代、丰田汽车、特斯拉、西门子、索尼集团、台积电、空客民航',
+        '- defense_mfg（军工制造类）：如 三菱重工、洛克希德·马丁、中国北方工业、莱茵金属、达索航空、BAE系统、通用动力',
+        '- mining_energy（矿产与能源类）：如 中国稀土矿业集团、沙特阿美、埃克森美孚、必和必拓、国家电网、东京电力、俄气(Gazprom)',
+        '- media（网络和电视台媒体机构）：如 日本广播协会(NHK)、BBC、CNN、新华社、路透社、富士电视台、X/Meta、字节跳动',
+        '- underworld（涉黑犯罪组织）：如 山口组、西西里黑手党、墨西哥锡那罗亚集团、三合会、俄罗斯战斧帮（若古代/架空请按剧本对应）',
+        '- pmc（私人佣兵集团）：如 瓦格纳佣兵集团、黑水/Academi、行政结果(EO)、红宝石安保、法国外籍军团外包体系',
+        '- space（太空探索机构）：如 SpaceX、蓝色起源、中国航天科技集团、Rocket Lab、三菱重工宇宙部门、欧洲航天局(ESA)',
+        '- research（科研机构）：如 中国科学院、MIT林肯实验室、日本理化学研究所(RIKEN)、德国马普学会、DARPA、贝尔实验室',
+        '- charity（慈善机构）：如 国际红十字会、比尔及梅琳达·盖茨基金会、日本财团、无国界医生、慈济基金会',
+        ...(anomaly ? ['- anomaly（异常收容和控制机构）：如 SCP基金会、脑叶公司(Lobotomy Corp)、美国联邦控制局(FBC)、全球超自然联盟(GOC)、破碎之神教会'] : []),
+    ].join('\n');
+
     const systemPrompt = `你是大战略全球资本、情报与组织收购顾问。
-请根据当前所有在场国家（本国、盟友国、竞争国、交战国）、剧本时间与玩家补充背景要求，生成覆盖全面、贴合现实（或剧本设定）的目标组织清单 JSON。
+请根据当前所有在场国家（本国、宗主国、盟友国、竞争国、交战国）、剧本时间与玩家补充背景要求，生成覆盖全面、贴合现实（或剧本设定）的目标组织清单 JSON。
 严格返回合法 JSON 对象，不要附加解释文字。
 - type 只能取：investment | civilian_mfg | defense_mfg | mining_energy | media | underworld | pmc | space | research | charity${anomaly ? ' | anomaly' : ''}（共 ${typeCount} 类）
 - origin 只能取：domestic（本国资产）| ally（盟友/合作国资产）| neutral（中立国资产）| rival（竞争国资产）| at_war（交战国资产）| overlord（宗主国资产）
 - **数量要求（非常重要）**：
   - **本国（${country}）**：以上 ${typeCount} 种类型中，**每种类型至少生成 2 个**机构（约 ${typeCount * 2} 个）！
-  - **其他在场国家（盟友国、竞争国、交战国）**：每个国家尽量覆盖全部类型各 **1~2 个**机构！
+  - **其他在场国家（宗主国、盟友国、竞争国、交战国）**：每个国家尽量覆盖全部类型各 **1~2 个**机构！
   - **总计生成约 50 家机构**（确保不重名，贴合各国真实企业/媒体/军工/黑帮/佣兵/科研/慈善${anomaly ? '/异常收容机构' : ''}背景）。
+- **各类型参考示例（请根据剧本国家与时代灵活选用或仿写当地真实/合理机构）**：
+${categoryExamples}
 - 每条 desc 请保持简洁精炼（15~30 字），以确保完整返回全部 JSON 不被截断。`;
 
     const userPrompt = `【在场国家清单】
 - 本国（domestic，每类型至少 2 个）：${country}
+- 宗主国（overlord，若存在则各类型 1~2 个）：${overlords.join('、') || '暂无'}
 - 盟友/合作国（ally，各类型 1~2 个）：${allies.join('、') || '暂无（可按剧本补充代表性盟友）'}
 - 竞争国（rival，各类型 1~2 个）：${rivals.join('、') || '暂无（可按剧本补充代表性竞争国）'}
 - 交战国（at_war，各类型 1~2 个）：${atWar.join('、') || '暂无'}

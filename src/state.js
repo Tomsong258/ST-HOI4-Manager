@@ -119,6 +119,7 @@ export function createDefaultState() {
         },
         diplomacy: {
             worldTension: 25, // 0 - 100
+            overlords: [], // [{ id, name, controlLevel, note }]
             allies: [], // [{ id, name, note }]
             rivals: [],
             atWar: [],
