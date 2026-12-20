@@ -79,7 +79,7 @@ function buildLorebookSections(state) {
     const acq = state.acquisitions || {};
     const ownedOrgsMd = (acq.owned || [])
         .map((o) => {
-            const tLabel = ORGANIZATION_TYPES.find((t) => t.key === o.type)?.label || o.type;
+            const tLabel = ORGANIZATION_TYPES.find((t) => t.key === o.type)?.label || o.type || '综合组织';
             const owner = o.ownership === 'state' ? '国家管辖(间接听命)' : `玩家私人控股(控制力 ${Math.round(o.controlPct || 35)}%)`;
             return `- **${o.name}** [${tLabel}｜${owner}]${o.leaderName ? ` 负责人:${o.leaderName}` : ''}：${o.buff || ''}`;
         })

@@ -672,8 +672,11 @@ export async function runTurnUpdateFromAI(app, { silent = false } = {}) {
         advSummary.alerts.push(...riftAlerts);
     }
 
-    // DEFCON suggestion (optional; respects autoDefconByTension)
-    if (parsed.defconSuggestion >= 1 && parsed.defconSuggestion <= 5) {
+    // DEFCON suggestion (respects autoDefconByTension when tension changes)
+    const tensionChanged = toNumber(parsed.diplomacyPatch?.worldTensionDelta, 0) !== 0;
+    if (state.settings?.autoDefconByTension !== false && tensionChanged) {
+        syncDefconWithTension(state);
+    } else if (parsed.defconSuggestion >= 1 && parsed.defconSuggestion <= 5) {
         state.settings.defconLevel = Math.round(parsed.defconSuggestion);
     } else {
         syncDefconWithTension(state);
@@ -1300,17 +1303,24 @@ export async function extendTechTreeFromAI(app) {
 
     if (!state.techTree) state.techTree = { branches: null, nodes: [] };
     const existingIds = new Set(state.techTree.nodes.map((x) => x.id));
-    const added = [];
-    for (let i = 0; i < list.length; i++) {
-        const n = list[i];
-        let id = String(n.id || uid('tech_ext'));
-        if (existingIds.has(id)) id = uid(`${id}_x`);
-        existingIds.add(id);
+    // Two-pass ID remapping & prereq validation so out-of-order JSON arrays preserve links
+    const idMap = new Map();
+    const staged = list.map((n, i) => {
+        const rawId = String(n.id || uid('tech_ext'));
+        let finalId = rawId;
+        if (existingIds.has(finalId)) finalId = uid(`${rawId}_x`);
+        existingIds.add(finalId);
+        idMap.set(rawId, finalId);
+        return { raw: n, idx: i, finalId };
+    });
+    const added = staged.map(({ raw: n, idx: i, finalId }) => {
         const br = String(n.branch || 'army');
         const brMeta = (state.techTree.branches || []).find((b) => b.key === br);
-        const prereq = n.prereqId && existingIds.has(String(n.prereqId)) ? String(n.prereqId) : null;
-        added.push({
-            id,
+        const rawPre = n.prereqId ? String(n.prereqId) : null;
+        const mappedPre = rawPre ? (idMap.get(rawPre) || rawPre) : null;
+        const prereq = mappedPre && mappedPre !== finalId && existingIds.has(mappedPre) ? mappedPre : null;
+        return {
+            id: finalId,
             branch: br,
             tier: Math.max(1, Math.round(toNumber(n.tier, 6))),
             title: n.title || `拓展科技 ${i + 1}`,
@@ -1325,8 +1335,8 @@ export async function extendTechTreeFromAI(app) {
             spaceBonusPct: toNumber(n.spaceBonusPct, 0),
             unlocksSpecial: n.unlocksSpecial || null,
             mioId: '',
-        });
-    }
+        };
+    });
     state.techTree.nodes.push(...added);
     const byId = new Map(state.techTree.nodes.map((x) => [x.id, x]));
     for (const node of added) {

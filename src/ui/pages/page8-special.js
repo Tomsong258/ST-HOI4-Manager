@@ -236,6 +236,7 @@ export function renderPage8Special(container, app) {
         btn.addEventListener('click', () => {
             const p = sp.projects[Number(btn.dataset.deploySpj)];
             if (!p) return;
+            if (!Array.isArray(state.military.advancedWeapons)) state.military.advancedWeapons = [];
             state.military.advancedWeapons.push({ id: uid('aw'), name: `[特殊计划] ${p.name}`, desc: p.effect || p.desc || '' });
             p.deployedToArmaments = true;
             addHistoryLog(state, `特殊计划【${p.name}】正式列装至国家高级军备！`, 'special');

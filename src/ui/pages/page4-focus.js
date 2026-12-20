@@ -393,6 +393,14 @@ export function renderPage4Focus(container, app) {
                 showToast('内战失败，国策树已锁死！', 'error');
                 return;
             }
+            // Release any previously active node back to available/locked before switching
+            if (ft.activeFocusId && ft.activeFocusId !== selected.id) {
+                const prev = nodes.find((n) => n.id === ft.activeFocusId);
+                if (prev && prev.status === 'active') prev.status = 'available';
+            }
+            for (const n of nodes) {
+                if (n.id !== selected.id && n.status === 'active') n.status = 'available';
+            }
             ft.activeFocusId = selected.id;
             selected.status = 'active';
             recomputeFocusAvailability(state);

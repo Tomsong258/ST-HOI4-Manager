@@ -13,6 +13,8 @@ const LOG_TYPE_LABELS = {
     init: '初始化',
     turn: '回合结算',
     focus: '国策',
+    diplomacy: '外交',
+    military: '军事/交战',
     industry: '工业/工程',
     tech: '科研/装备',
     special: '特殊计划',

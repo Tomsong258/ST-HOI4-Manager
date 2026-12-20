@@ -427,6 +427,7 @@ export function renderPage11Acquisitions(container, app) {
                 const item = arr[Number(el.getAttribute(attr))];
                 if (!item) return;
                 item[el.dataset.k] = el.dataset.num ? toNumber(el.value, 0) : el.value;
+                if (el.dataset.k === 'controlPct') item.controlPct = clamp(toNumber(el.value, 0), 0, 100);
                 app.saveState();
                 if (rerenderOnKeys.includes(el.dataset.k)) renderPage11Acquisitions(container, app);
             });

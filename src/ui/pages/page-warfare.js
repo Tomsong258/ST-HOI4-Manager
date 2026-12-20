@@ -307,11 +307,15 @@ export function renderPageWarfare(container, app) {
         };
         app.saveState({ immediate: true });
         showToast('已保存自定义提示词', 'success');
+        const tabBtn = container.querySelector(`[data-wf-ptab="${viewState.promptTab}"]`);
+        if (tabBtn && !tabBtn.textContent.includes('★')) tabBtn.textContent = `${tabBtn.textContent.trim()} ★`;
     });
     container.querySelector('#hoi4m-wf-reset-prompt')?.addEventListener('click', () => {
         if (state.customPrompts) delete state.customPrompts[promptKey];
         app.saveState({ immediate: true });
         refreshWfPrompt();
+        const tabBtn = container.querySelector(`[data-wf-ptab="${viewState.promptTab}"]`);
+        if (tabBtn) tabBtn.textContent = tabBtn.textContent.replace(/\s*★$/, '');
         showToast('已恢复默认提示词', 'info');
     });
 
@@ -467,6 +471,9 @@ export function renderPageWarfare(container, app) {
         btn.addEventListener('click', () => {
             const id = btn.dataset.wfDel;
             wf.units = wf.units.filter((u) => u.id !== id);
+            for (const other of wf.units) {
+                if (other.targetUnitId === id) other.targetUnitId = '';
+            }
             if (viewState.selectedUnitId === id) viewState.selectedUnitId = null;
             app.saveState({ immediate: true });
             renderPageWarfare(container, app);
@@ -536,7 +543,11 @@ export function renderPageWarfare(container, app) {
         });
 
         container.querySelector('#hoi4m-wfi-del')?.addEventListener('click', () => {
-            wf.units = wf.units.filter((u) => u.id !== selected.id);
+            const delId = selected.id;
+            wf.units = wf.units.filter((u) => u.id !== delId);
+            for (const other of wf.units) {
+                if (other.targetUnitId === delId) other.targetUnitId = '';
+            }
             viewState.selectedUnitId = null;
             app.saveState({ immediate: true });
             renderPageWarfare(container, app);
@@ -548,6 +559,8 @@ export function renderPageWarfare(container, app) {
     const world = container.querySelector('#hoi4m-wf-world');
     const applyTransform = () => {
         if (world) world.setAttribute('transform', `translate(${viewState.x},${viewState.y}) scale(${viewState.scale})`);
+        const pctEl = container.querySelector('.hoi4m-focus-toolbar span.hoi4m-muted');
+        if (pctEl) pctEl.textContent = `${Math.round(viewState.scale * 100)}%`;
     };
 
     container.querySelector('#hoi4m-wf-zoom-in')?.addEventListener('click', () => {

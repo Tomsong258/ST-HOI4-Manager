@@ -123,7 +123,7 @@ function performDipAction(app, container, action, targetName, extraNote = '') {
             id: uid('op'),
             target: name,
             targetLevel: 3,
-            type: '获取情报',
+            type: '基础打探',
             spyCount: 1,
             status: 'active',
             progressDays: 0,
