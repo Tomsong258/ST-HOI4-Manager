@@ -43,23 +43,30 @@ function buildLorebookSections(state) {
         .map((bp) => `- **${bp.name}** [${bp.category}]：${(bp.modules || []).map((m) => `${m.slot}=${m.name}`).join(' / ')}`)
         .join('\n') || '- 暂无自定义装备图纸';
     const warfareUnits = state.warfare?.units || [];
+    const warfareRegions = state.warfare?.regions || [];
+    const warfareRegionLine = warfareRegions.length
+        ? `- 战区【${state.warfare?.mapTitle || '当前战区'}】区域控制：${warfareRegions.map((r) => `${r.name}[${r.owner}]`).join('、')}\n`
+        : '';
+    const spk = state.warfare?.stockpile || {};
+    const stockpileLine = `- 军备库存：步兵武器 ${Math.round(spk.infantry || 0)}｜坦克装甲 ${Math.round(spk.tank || 0)}｜海军舰艇 ${Math.round(spk.navy || 0)}｜航空飞机 ${Math.round(spk.aircraft || 0)}\n`;
     const warfareMd = warfareUnits.length
-        ? warfareUnits.slice(0, 28).map((u) => {
+        ? `${warfareRegionLine}${stockpileLine}${warfareUnits.slice(0, 28).map((u) => {
             const st = computeUnitCombatStats(u, state);
             const warn = st.warnings.length ? ` ⚠${st.warnings.join('/')}` : '';
             return `- [${u.faction}/${u.type}] ${u.country}·**${u.name}**(${u.code})｜战力 ${st.combatPower}｜齐装 ${st.equipFillPct}% / 训练 ${st.trainingPct}% / 士气 ${st.morale}｜指令:${u.order}${u.targetDesc ? `(${u.targetDesc})` : ''}${warn}`;
-        }).join('\n')
-        : '- 尚未生成战区兵牌';
+        }).join('\n')}`
+        : `${warfareRegionLine}${stockpileLine}- 尚未生成战区兵牌`;
     const latestBattle = state.warfare?.battleLog?.[0];
     const battleMd = latestBattle ? `- 最近战报 [${latestBattle.date}] **${latestBattle.title}**（${latestBattle.outcome}）：${latestBattle.summary}` : '';
 
     const activeTech = (state.research?.active || [])
         .map((t) => `- ${t.name}（${Math.round(t.progressDays || 0)}/${t.totalDays} 天）${t.desc ? `：${t.desc}` : ''}`)
-        .join('\n') || '- 无';
+        .join('\n');
     const treeActive = (state.techTree?.nodes || [])
         .filter((n) => n.status === 'active')
         .map((n) => `- [科技树] ${n.title}（${Math.round(n.progressDays || 0)}/${n.days} 天）`)
         .join('\n');
+    const activeResearchBlock = [activeTech, treeActive].filter(Boolean).join('\n') || '- 无';
     const treeDone = (state.techTree?.nodes || [])
         .filter((n) => n.status === 'completed')
         .map((n) => n.title)
@@ -137,8 +144,12 @@ function buildLorebookSections(state) {
     const orgsMd = (state.diplomacy?.organizations || []).map((o) => `${o.name}(${o.role || '成员'})`).join('；') || '无';
     const sancMd = (state.diplomacy?.sanctions || []).map((s) => `[${s.direction === 'imposed' ? '发起' : '被制裁'}]${s.target}:${s.content || ''}`).join('；') || '无';
     const trtMd = (state.diplomacy?.treaties || []).map((t) => `${t.name}(${t.partners || ''})`).join('；') || '无';
+    const activeDecMd = (state.decisions || [])
+        .filter((d) => d.status === 'active')
+        .map((d) => `- **${d.title}**（进度 ${Math.round(d.progressDays || 0)}/${d.durationDays || 30} 天）${d.effectText ? `：${d.effectText}` : ''}`)
+        .join('\n') || '- 无';
     const spFacMd = (state.specialProjects?.facilities || []).map((f) => `- ${f.name} [${f.status === 'active' ? '运行中' : f.status === 'building' ? `建设中 ${Math.round(f.progressDays || 0)}/${f.totalDays}天` : '规划'}]`).join('\n') || '- 无';
-    const spProjMd = (state.specialProjects?.projects || []).filter((p) => p.status !== 'available').map((p) => `- **${p.name}** [${p.phase === 'completed' ? '已定型' : p.phase === 'prototype' ? '原型试制(请AI视情推演试验/事故/泄密事件!)' : '理论立项'}]：${p.effect || p.desc || ''}`).join('\n') || '- 无';
+    const spProjMd = (state.specialProjects?.projects || []).filter((p) => p.status !== 'available').map((p) => `- **${p.name}** [${p.phase === 'completed' ? '已定型' : p.phase === 'prototype' ? '原型试制(请AI视情推演试验/事故/泄密事件!)' : '理论立项'}]：${p.effect || p.desc || ''}${p.phase === 'prototype' && p.prototypeNote ? `｜原型风险提示：${p.prototypeNote}` : ''}`).join('\n') || '- 无';
     const newsMd = (state.worldNews || []).slice(0, 3).map((n) => `- [${n.date}]《${n.headline}》(${n.source})`).join('\n') || '- 暂无';
 
     return [
@@ -158,14 +169,14 @@ function buildLorebookSections(state) {
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.economy,
-            keys: ['经济', 'GDP', '财政', '预算', '工厂', '民工', '军工', '工业', '超级工程', '建设', '产能', '通胀', '债务', '贸易'],
+            keys: ['经济', 'GDP', '财政', '预算', '工厂', '民工', '军工', '工业', '超级工程', '建设', '产能', '通胀', '债务', '贸易', '收购', '控股', '资金', '公司'],
             constant: allConstant,
             order: 92,
             content: `# 经济、工业与超级工程\n- GDP：${ec.gdp || '未知'}${ec.gdpNote ? `（${ec.gdpNote}）` : ''}｜增速：${ec.growthRate || '未知'}｜${ec.debtRatio || ''}\n- 工业水平：${ec.industrialLevel || '未知'}｜经济状态：${ec.economyState || '未知'}\n- 民用工厂：总 ${usage.totalCiv}（占用 ${usage.usedCiv} / 空闲 ${usage.freeCiv}）\n- 军用工厂：总 ${usage.totalMil}（占用 ${usage.usedMil} / 空闲 ${usage.freeMil}）\n${ec.notes ? `- 备注：${ec.notes}\n` : ''}\n## 民用建设与超级工程\n${projMd}\n\n## 军工生产线\n${linesMd}\n\n## 已生效工程 Buff\n${buffsMd}\n\n## 私人资金与已收购/控股组织\n- 玩家可用资金：${acq.cash ?? 0} ${acq.currencyName || '亿日元'}｜汇率：${acq.cashPerPP || 1} ${acq.currencyName || '亿日元'} ↔ 1 PP\n- 世界异常/灵能现象：${acq.anomalyEnabled ? '存在（已解锁异常收容和控制机构）' : '无'}\n${ownedOrgsMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.military,
-            keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '战区', '舰队', '导弹', '核武', '核弹', '装备', '战争', '打仗', '进攻', '防空', '增兵', '演习'],
+            keys: ['军事', '军队', '陆军', '海军', '空军', '太空军', '战区', '舰队', '集团军', '兵牌', '前线', '防线', '补给', '缺装', '士气', '导弹', '核武', '核弹', '装备', '战争', '打仗', '进攻', '防空', '增兵', '演习'],
             constant: allConstant,
             order: 93,
             content: `# 军事力量、装备与核武储备\n## 各军种编制\n${branchesMd}\n\n## 高级军备\n${advMd}\n\n## 核武储备\n- 状态：${state.military?.nukes?.status || '未知'}｜弹头数：${state.military?.nukes?.warheads ?? 0}\n- 制裁状态：${state.military?.nukes?.sanctioned ? `遭到严厉国际制裁（${state.military.nukes.sanctionNote || '核扩散'}）` : '无'}\n\n## 自定义装备图纸\n${bpMd}\n\n## 战区态势与兵牌编制（交战面板）\n${warfareMd}${battleMd ? `\n${battleMd}` : ''}`,
@@ -175,14 +186,14 @@ function buildLorebookSections(state) {
             keys: ['科研', '科技', '研发', '间谍', '情报', '渗透', '特工', '内阁', '部长', '总理', '会议', '军工巨头', 'CIO', 'CIA', '摩萨德', '国安'],
             constant: allConstant,
             order: 94,
-            content: `# 科研、情报、特殊计划与内阁巨头\n## 科研项目（科研槽 ${getEffectiveTotalResearchSlots(state)}［基础 ${state.research?.totalSlots || 0} + 实验设施 ${getSpecialFacilityBonuses(state).extraResearchSlots}］｜总科研加成 +${getTotalResearchSpeedBonus(state)}%）\n${activeTech}${treeActive ? `\n${treeActive}` : ''}\n- 科技树已解锁：${treeDone}\n- 已掌握代表科技：${doneTech}\n\n## 特殊计划 (Special Projects｜突破点 ${state.specialProjects?.breakthroughPoints ?? 0})\n${spFacMd}\n${spProjMd}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${agencyTier.level}「${agencyTier.title}」｜基础成功率 ${agencyTier.baseSuccessPct}%｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 已解锁任务：${unlockedOps}（低等级机构对抗高等级大国成功率会大幅压制）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
+            content: `# 科研、情报、特殊计划与内阁巨头\n## 科研项目（科研槽 ${getEffectiveTotalResearchSlots(state)}［基础 ${state.research?.totalSlots || 0} + 实验设施 ${getSpecialFacilityBonuses(state).extraResearchSlots}］｜总科研加成 +${getTotalResearchSpeedBonus(state)}%）\n${activeResearchBlock}\n- 科技树已解锁：${treeDone}\n- 已掌握代表科技：${doneTech}\n\n## 特殊计划 (Special Projects｜突破点 ${state.specialProjects?.breakthroughPoints ?? 0})\n${spFacMd}\n${spProjMd}\n\n## 情报与间谍\n- 情报机构：${state.espionage?.agencyName || '未命名'}（Lv.${agencyTier.level}「${agencyTier.title}」｜基础成功率 ${agencyTier.baseSuccessPct}%｜可用间谍 ${state.espionage?.availableSpies || 0}）\n- 已解锁任务：${unlockedOps}（低等级机构对抗高等级大国成功率会大幅压制）\n- 工作重心：${state.espionage?.focus || '无'}\n- 敌国行动：${state.espionage?.enemyActions || '无'}\n${opsMd}\n\n## 内阁成员\n${cabinetMd}\n\n## 军工巨头 (MIO)\n${mioMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.focus,
-            keys: ['国策', '社会撕裂', '内战', '问题', '政治', '抗议', '罢工'],
+            keys: ['国策', '社会撕裂', '内战', '问题', '政治', '抗议', '罢工', '决议', '法令', '动员', '维稳'],
             constant: true,
             order: 95,
-            content: `# 国策路线、社会撕裂与国内问题\n- 当前国策树：${state.focusTree?.activeTree === 'hidden' ? `隐藏路线（${state.focusTree?.hiddenTreeName || '未命名'}）` : '常规主线'}\n- 正在推进国策：${activeFocus ? `${activeFocus.title}（剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} 天）` : '无'}\n- 当前可选待点国策：${availFocuses}\n- 社会撕裂度：${Math.round(state.focusTree?.socialRift || 0)}%｜内战状态：${cwLabel}\n- 已完成国策：${doneFocuses}\n${state.focusTree?.pendingEvent ? `- 待处理关键事件：${state.focusTree.pendingEvent.title}（需 ${state.focusTree.pendingEvent.ppCost} PP）\n` : ''}\n## 国内面临的问题\n${issuesMd}`,
+            content: `# 国策路线、社会撕裂与国内问题\n- 当前国策树：${state.focusTree?.activeTree === 'hidden' ? `隐藏路线（${state.focusTree?.hiddenTreeName || '未命名'}）` : '常规主线'}\n- 正在推进国策：${activeFocus ? `${activeFocus.title}（剩余 ${Math.max(0, Math.round((activeFocus.days || 70) - (activeFocus.progressDays || 0)))} 天）` : '无'}\n- 当前可选待点国策：${availFocuses}\n- 社会撕裂度：${Math.round(state.focusTree?.socialRift || 0)}%｜内战状态：${cwLabel}\n- 已完成国策：${doneFocuses}\n${state.focusTree?.pendingEvent ? `- 待处理关键事件：${state.focusTree.pendingEvent.title}（需 ${state.focusTree.pendingEvent.ppCost} PP）\n` : ''}\n## 正在执行的国家决议\n${activeDecMd}\n\n## 国内面临的问题\n${issuesMd}`,
         },
         {
             comment: LOREBOOK_ENTRY_KEYS.space,
@@ -295,7 +306,7 @@ function makeSTEntry(uid, section) {
         content: section.content,
         constant: Boolean(section.constant),
         vectorized: false,
-        selective: !section.constant,
+        selective: false,
         selectiveLogic: 0,
         addMemo: true,
         order: section.order || 90,
@@ -358,7 +369,7 @@ export async function syncStateToLorebook(state) {
                 key: sec.keys,
                 content: sec.content,
                 constant: Boolean(sec.constant),
-                selective: !sec.constant,
+                selective: Boolean(old?.keysecondary?.length),
                 order: sec.order,
                 disable: false,
             };
