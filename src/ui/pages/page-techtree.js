@@ -255,6 +255,7 @@ export function renderPageTechTree(container, app) {
         btn.addEventListener('click', async () => {
             const n = nodes.find((x) => x.id === btn.dataset.techEdit);
             if (!n) return;
+            let draft = null;
             const action = await showModal({
                 title: `编辑科技：${n.title}`,
                 width: '600px',
@@ -277,6 +278,22 @@ export function renderPageTechTree(container, app) {
                     { label: '取消', value: null, variant: 'secondary' },
                     { label: '保存修改', value: 'save', variant: 'primary' },
                 ],
+                onBeforeClose: (val, backdrop) => {
+                    if (val !== 'save') return;
+                    const q = (sel) => backdrop.querySelector(sel)?.value;
+                    draft = {
+                        title: q('#te-title')?.trim() ?? '',
+                        tier: q('#te-tier'),
+                        days: q('#te-days'),
+                        prog: q('#te-prog'),
+                        pre: q('#te-pre')?.trim() ?? '',
+                        effect: q('#te-effect') ?? '',
+                        part: q('#te-part')?.trim() ?? '',
+                        res: q('#te-res'),
+                        spc: q('#te-spc'),
+                        spName: q('#te-spname')?.trim() ?? '',
+                    };
+                },
             });
             if (action === 'delete') {
                 const idx = nodes.indexOf(n);
@@ -287,21 +304,20 @@ export function renderPageTechTree(container, app) {
                 showToast('已删除科技节点', 'info');
                 return;
             }
-            if (action !== 'save') return;
-            n.title = document.querySelector('#te-title')?.value?.trim() || n.title;
-            n.tier = Math.max(1, Math.round(toNumber(document.querySelector('#te-tier')?.value, n.tier)));
-            n.days = Math.max(1, Math.round(toNumber(document.querySelector('#te-days')?.value, n.days)));
-            n.progressDays = Math.max(0, toNumber(document.querySelector('#te-prog')?.value, 0));
-            n.prereqId = document.querySelector('#te-pre')?.value?.trim() || null;
-            n.effect = document.querySelector('#te-effect')?.value || '';
-            n.unlocksPart = document.querySelector('#te-part')?.value?.trim() || '';
-            n.researchBonusPct = toNumber(document.querySelector('#te-res')?.value, 0);
-            n.spaceBonusPct = toNumber(document.querySelector('#te-spc')?.value, 0);
-            const spName = document.querySelector('#te-spname')?.value?.trim() || '';
-            if (spName) {
+            if (action !== 'save' || !draft) return;
+            n.title = draft.title || n.title;
+            n.tier = Math.max(1, Math.round(toNumber(draft.tier, n.tier)));
+            n.days = Math.max(1, Math.round(toNumber(draft.days, n.days)));
+            n.progressDays = Math.max(0, toNumber(draft.prog, 0));
+            n.prereqId = draft.pre || null;
+            n.effect = draft.effect;
+            n.unlocksPart = draft.part;
+            n.researchBonusPct = toNumber(draft.res, 0);
+            n.spaceBonusPct = toNumber(draft.spc, 0);
+            if (draft.spName) {
                 n.unlocksSpecial = {
                     ...(n.unlocksSpecial || { facilityType: 'nuclear', riskLevel: '高', effect: '' }),
-                    name: spName,
+                    name: draft.spName,
                 };
             } else {
                 n.unlocksSpecial = null;

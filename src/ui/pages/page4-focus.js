@@ -173,6 +173,7 @@ export function renderPage4Focus(container, app) {
 
     // AI generate hidden focus tree
     container.querySelector('#hoi4m-ft-ai-hidden')?.addEventListener('click', async () => {
+        let reason = '';
         const ok = await showModal({
             title: '生成隐藏危机补充国策（约 10 个）',
             bodyHtml: `
@@ -184,9 +185,14 @@ export function renderPage4Focus(container, app) {
                 { label: '取消', value: null, variant: 'secondary' },
                 { label: '生成隐藏补充路线', value: 'go', variant: 'danger' },
             ],
+            onBeforeClose: (val, backdrop) => {
+                if (val === 'go') {
+                    reason = backdrop.querySelector('#hoi4m-hidden-reason-inp')?.value?.trim() || '';
+                }
+            },
         });
         if (ok !== 'go') return;
-        const reason = document.querySelector('#hoi4m-hidden-reason-inp')?.value?.trim() || '剧烈政局变动';
+        reason = reason || '剧烈政局变动';
         try {
             await generateFocusTreeFromAI(app, { hidden: true, reason });
             showToast('隐藏国策树已解锁并生成！', 'success');

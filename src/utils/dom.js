@@ -80,7 +80,7 @@ export function showToast(message, type = 'info', duration = 3200) {
 /**
  * Simple styled modal dialog (non-blocking alternative to window.alert/confirm)
  */
-export function showModal({ title, bodyHtml, buttons = [{ label: '确定', value: true, variant: 'primary' }], width = '560px' }) {
+export function showModal({ title, bodyHtml, buttons = [{ label: '确定', value: true, variant: 'primary' }], width = '560px', onBeforeClose = null }) {
     return new Promise((resolve) => {
         const backdrop = document.createElement('div');
         backdrop.className = 'hoi4m-dialog-backdrop';
@@ -97,6 +97,9 @@ export function showModal({ title, bodyHtml, buttons = [{ label: '确定', value
             </div>
         `;
         const close = (val) => {
+            if (typeof onBeforeClose === 'function') {
+                try { onBeforeClose(val, backdrop); } catch { /* ignore */ }
+            }
             backdrop.remove();
             resolve(val);
         };

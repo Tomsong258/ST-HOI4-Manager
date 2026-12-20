@@ -52,11 +52,21 @@ export function buildInitCountryPrompts({ countryName, scenarioDate, defconLevel
 【情报机构等级参考（1–5 级）】
 - 1=初创草台班子（35%）、2=常规情报局（50%）、3=成熟秘密机关（65%）、4=大国级情报巨头（80%）、5=顶级全域暗战中枢（92%）。
 
-【开局一次性生成范围（非常重要）】
-本次开局填表请一次性完整生成以下 **3 大模块**：
-1. **页面 3「国内现状」**：overview（含 3~5 个国家精神）、laws、economy、military（各军种/高级军备/核武）、research（科研槽与在研/已掌握代表科技）、espionage（机构 1~5 级）、issues、cabinet（完整 9 人含三军总司令专属特性）、mios（**5 个**不同领域军工巨头）、以及 **1 个正在进行中的 currentFocus**。
-2. **页面 4「国际外交」**：diplomacy（worldTension、overlords 宗主国、allies、rivals、atWar、organizations、sanctions、treaties；完全主权国家 overlords 留空数组 []，如受驻军/安保条约主导则填写对应宗主国对象）。
-3. **页面 7「初版科技树」**：techTree（按当前剧本时代设计 **10 个科技分支 branches × 每类 5 代 nodes，共 50 个简洁节点**；如古代剧本设计古代科技分支，二战/现代/科幻剧本设计对应时代分支！节点字段保持简洁避免超长截断）。
+【开局一次性生成范围与精细化要求（非常重要）】
+本次开局填表请一次性完整生成以下 **3 大模块**，宁可详实也不要敷衍简略：
+1. **页面 3「国内现状」**：
+   - overview：写清执政联盟/意识形态特征，并务必生成 **3~5 个量化国家精神**（写明具体增益/减益数值，如“工业产出 +18%、社会老龄化导致人口增速 -0.3%”）。
+   - laws：按真实国情匹配英文 key。
+   - economy：gdpNote 与 notes 需涵盖制造业占比、外贸结构、能源/芯片/矿产对外依存度、通胀与财政赤字压力。
+   - military：各军种 composition 需给出具体编制与代表装备型号/数量级（如装甲旅/航母/驱逐舰/五代机中队/导弹旅规模），并写清 advancedWeapons 与 nukes。
+   - research：与 techTree 保持呼应；completed 列出 3~6 项代表性已掌握科技。
+   - espionage：匹配真实机构名与 1–5 级定位，写明具体工作重心与面临的敌方渗透威胁。
+   - issues：列出 3~5 个具体结构性国内问题（含成因、影响与严重程度）。
+   - cabinet：完整 9 人，尽量使用真实或高度拟真全名，notes 简述派系背景，**三位总司令务必写出量化 specialTrait**。
+   - mios：**5 个**不同领域专属军工巨头，每个建议配置 **4 个天赋节点**（覆盖量产降本线 / 精工质量线 / 科研协同线）。
+   - currentFocus：仅生成 **1 个**正在进行中的国策（含具体量化完成效果）。
+2. **页面 4「国际外交」**：diplomacy（worldTension、overlords 宗主国、allies、rivals、atWar、organizations、sanctions、treaties；完全主权国家 overlords 留空数组 []，如受驻军/安保条约主导则填写 { name, controlLevel, note }）。尽量写实具体条约名、国际组织席位与制裁领域。
+3. **页面 7「初版科技树」**：techTree（按当前剧本时代设计 **10 个科技分支 branches × 每类 5 代 nodes，共 50 个节点**；每个节点写出清晰的量化 effect，军工分支填 designerCat 与 unlocksPart；按国家现实科技水平合理标注 completed / active / available / locked）。
 
 （完整约 40 个节点的国策树会在页面 6「国策树」单独生成。）`;
 
@@ -424,8 +434,13 @@ export function buildEquipmentPrompts({ state, scope = 'all', category = 'infant
 
     const systemPrompt = `你是《钢铁雄心4》风格的国防装备总设计师。
 请根据国家的时代背景、工业水平与军事科技特征，设计贴合现实或剧本设定的主力装备图纸（严格返回合法 JSON 对象，不要附加解释文字）。
-- 每个图纸包含 4 个自定义模块（如主武器/装甲/动力/航电等），模块名和描述要贴合该国工业特色与命名习惯。
-- 若该国是内陆国，海军舰艇可设计为内河巡逻艇/湖防艇或标注轻型舰艇；若为古代/近代剧本，请使用对应时代的装备体系。`;
+- 每个图纸包含 4 个自定义模块（如主武器/防护装甲/动力系统/观瞄航电等），模块名、口径/动力参数与描述要高度写实、贴合该国军工命名习惯与作战学说。
+- **数值量纲参考（现代剧本基准，古代/冷战/科幻请按时代等比缩放）**：
+  - infantry（步兵武器）：attack 12~28、defense 10~24、armor 1~8、piercing 6~22、icCost 5~14、productionSpeed 60~140
+  - tank（坦克装甲）：attack 30~58、defense 22~44、armor 55~110、piercing 48~98、icCost 40~80、productionSpeed 10~25
+  - navy（海军舰艇）：attack 55~108、defense 50~98、armor 38~88、piercing 55~105、icCost 160~320、productionSpeed 1.5~4
+  - aircraft（航空飞行器）：attack 48~88、defense 28~56、armor 10~30、piercing 40~82、icCost 80~160、productionSpeed 4~10
+- 若该国是内陆国，海军舰艇可设计为内河巡逻艇/湖防艇或标注轻型舰艇；notes 请写出设计定位、优势环境与明确短板。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
@@ -470,11 +485,11 @@ export function buildMegaprojectsPrompts({ state }) {
     const issues = (state.issues || []).map((i) => i.title).join('、') || '无';
 
     const systemPrompt = `你是大战略国家发展规划委员会首席顾问。
-请根据指定国家的地理条件、剧本时代、工业实力、民用工厂总数与当前面临的问题，策划 4~5 个具有鲜明国家特色与史诗感的“国家级超级工程”立项方案。
+请根据指定国家的地理条件、剧本时代、工业实力、民用工厂总数与当前面临的问题，策划 4~5 个具有鲜明国家特色、详实工程规模与史诗感的“国家级超级工程”立项方案。
 严格返回合法 JSON 对象，不要附加任何多余文字。
-- civFactories（占用民工数）必须与该国可用民工总量匹配（例如：普通工程占总民工 10%~25%，终极奇观工程可占 50%~110% 造成战略取舍；古代或弱国请按小规模设计）。
+- civFactories（占用民工数）必须与该国可用民工总量匹配（普通骨干工程占总民工 10%~25%，终极奇观工程可占 50%~110% 造成战略取舍；古代或弱国请按小规模设计）。
 - totalDays（工期天数）建议在 180~1440 天之间。
-- buff 写清楚竣工后的具体国家增益效果。`;
+- buff 必须写明**具体量化增益**（如工业产能 +12%、能源自给率 +35%、GDP 增速 +0.6%、科研速度 +8%、稳定度 +6% 等），notes 写清地理选址、核心技术难点与战略回报。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
@@ -505,10 +520,14 @@ export function buildSpaceProgramPrompts({ state }) {
     const gdp = state.economy?.gdp || '未知';
     const indLevel = state.economy?.industrialLevel || '未知';
     const defcon = state.settings?.defconLevel || 5;
+    const spaceTechDone = (state.techTree?.nodes || [])
+        .filter((n) => n.status === 'completed' && (n.branch === 'space' || n.spaceBonusPct > 0))
+        .map((n) => n.title)
+        .join('、') || '无';
 
     const systemPrompt = `你是国家级航天工程总设计师（熟悉 NASA Artemis、CNSA 探月/天宫、SpaceX Starship、ESA、Roscosmos 等真实航天体系）。
-请根据指定国家的剧本时间、国力与工业水平，设计一套贴合现实（或剧本设定）的完整太空计划 JSON，严格返回合法 JSON 对象，不要附加解释文字。
-- 包含：航天机构名称、航天常驻占用民工数(civFactories)、在轨卫星总数(satellitesInOrbit)、是否与盟友共享实时情报(shareIntelWithAllies)、运载火箭(2~3款)、探测器/载人飞船(2~3款)、航天基础设施(发射场/空间站/深空测控网/低轨星座 2~4 项)、当前/规划发射任务(2~3项)、以及已达成的太空里程碑 key。
+请根据指定国家的剧本时间、国力与工业水平，设计一套贴合现实（或剧本设定）的详实太空计划 JSON，严格返回合法 JSON 对象，不要附加解释文字。
+- 包含：航天机构名称、航天常驻占用民工数(civFactories)、在轨卫星总数(satellitesInOrbit)、是否与盟友共享实时情报(shareIntelWithAllies)、运载火箭(2~3款，写明发动机循环/推进剂/近地与同步轨道运力/回收方式/可靠性)、探测器与载人飞船(2~3款，写明科学载荷与能源)、航天基础设施(发射场/空间站/深空测控网/低轨星座 2~4 项)、当前/规划发射任务(2~3项)、以及已达成的太空里程碑 key。
 - 注意：satellitesInOrbit 参考现实（如美国 2026 年含星链在轨超 10000 颗、中国约 1000~2000 颗、欧/俄/日约几十到数百颗）。
 - 若该国是航天弱国，请缩减为探空火箭、合作发射卫星或小型遥感卫星计划；若为超级大国，请给出完整的重型可复用火箭、载人登月、火星探测与巨型星座规划。
 - milestones 只能从以下 key 选择：satellite, crewed_orbit, eva, space_station, constellation, lunar_sample, crewed_lunar, lunar_outpost, mars_landing, mars_sample, asteroid, crewed_mars, deep_space。`;
@@ -516,6 +535,7 @@ export function buildSpaceProgramPrompts({ state }) {
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
 GDP：${gdp}｜工业水平：${indLevel}｜DEFCON：${defcon}
+已解锁太空相关科技：${spaceTechDone}
 
 请严格按以下 JSON 格式返回：
 {
@@ -582,17 +602,29 @@ export function buildSpecialProjectsPrompts({ state }) {
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const indLevel = state.economy?.industrialLevel || '未知';
     const defcon = state.settings?.defconLevel || 5;
+    const existingSp = (state.specialProjects?.projects || [])
+        .map((p) => `- [${p.facilityType}｜${p.status === 'completed' ? '已定型' : p.status === 'active' ? '进行中' : '备选'}] ${p.name}`)
+        .join('\n') || '- 暂无';
+    const existingSci = (state.specialProjects?.scientists || [])
+        .map((s) => `${s.name}(${s.field})`).join('、') || '暂无';
 
     const systemPrompt = `你是《钢铁雄心4：诸神黄昏（Götterdämmerung）》风格的秘密科研与奇迹武器总规划师。
-请根据目标国家的剧本时代、工业水平与地缘需求，设计 2~4 位首席科学家与 **8 项** 跨代际/改变战局的备用“特殊计划（Special Projects）”供玩家挑选（尽量均衡覆盖 nuclear / aero / land_sea / cyber_ai 四大实验设施领域）。
+请根据目标国家的剧本时代、工业水平与地缘需求，设计 2~4 位首席科学家与 **8 项不重复** 的跨代际/改变战局的备用“特殊计划（Special Projects）”供玩家挑选（均衡覆盖 nuclear / aero / land_sea / cyber_ai 四大实验设施领域）。
 严格返回合法 JSON 对象，不要附加解释文字。
-- facilityType 只能取：nuclear | aero | land_sea | cyber_ai
-- riskLevel 只能取：低 | 中 | 高 | 极高
+- 切勿与下方“当前已有特殊计划/科学家”重复。
+- facilityType 只能取：nuclear | aero | land_sea | cyber_ai；riskLevel 只能取：低 | 中 | 高 | 极高。
+- effect 需写明具体战略威慑与数值加成；prototypeNote 务必写出贴合技术原理的**高画面感原型试车事故/泄密/国际震动情景**，供后续 AI 推演。
 - 若为二战/冷战剧本，可给出核裂变、弹道导弹、喷气飞翼、超重坦克、核潜艇等；若为现代/近未来剧本，可给出实用化可控核聚变、高能激光防空矩阵、量子破译超算、战略自主 AI、天基动能武器、高超音速核鱼雷等。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
 工业水平：${indLevel}｜DEFCON：${defcon}
+
+【当前已有首席科学家（请避免重名）】
+${existingSci}
+
+【当前已有特殊计划（请避免重复）】
+${existingSp}
 
 请严格按以下 JSON 格式返回：
 {
@@ -785,18 +817,21 @@ export function buildCabinetPoolPrompts({ state }) {
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
     const ruling = state.overview?.rulingParty || '现执政党';
     const currentNames = (state.cabinet || []).map((c) => `${c.roleTitle}:${c.name || '空缺'}`).join('、');
+    const existingPoolNames = (state.cabinetPool || []).map((c) => `${c.name}(${c.party || ''})`).join('、') || '暂无';
 
     const systemPrompt = `你是《钢铁雄心4》风格的政治人物与军事将领数据库策划师。
 请为目标国家生成 9~12 位来自**其他党派、在野派系、军方不同派系或技术官僚集团**的“备用内阁与三军统帅人才”，供玩家花费 150 政治点数进行任免替换。
 严格返回合法 JSON 对象，不要附加解释文字。
 - roleKey 只能取：prime_minister | foreign | interior | military | economy | industry | army_chief | navy_chief | air_chief
-- 对 army_chief / navy_chief / air_chief 请务必填写极具钢4特色的 specialTrait（如“装甲先锋：+20%装甲兵攻击与防御”“作战理论家：+30%军事理论研究速度”“演习爱好者：每天+0.5三军经验”）。
-- 尽量避免与现任内阁重名。`;
+- 对 army_chief / navy_chief / air_chief 请务必填写极具钢4特色的**量化** specialTrait（如“装甲先锋：+20%装甲兵攻击与防御”“作战理论家：+30%军事理论研究速度”“演习爱好者：每天+0.5三军经验”）。
+- positiveTrait 与 negativeTrait 也请尽量写明具体数值权衡（例如稳定度/民工速度/战争支持度/科研速度）。
+- 尽量覆盖全部 9 个职位，并**严禁与现任内阁及现有备选池重名**。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
 当前执政党/派系：${ruling}
 现任内阁成员：${currentNames}
+当前备用人才池已有（请避免重名）：${existingPoolNames}
 
 严格按以下 JSON 格式返回：
 {
@@ -823,17 +858,23 @@ export function buildTechTreePrompts({ state }) {
     const existingTree = (state.techTree?.nodes || [])
         .map((n) => {
             const st = n.status === 'completed' ? '已解锁' : n.status === 'active' ? '研发中' : n.status === 'available' ? '可研发' : '未解锁';
-            return `- [${n.branch}｜第${n.tier}代｜${st}] ${n.title}`;
+            const extra = [n.effect, n.unlocksPart ? `部件:${n.unlocksPart}` : ''].filter(Boolean).join('｜');
+            return `- [${n.branch}｜第${n.tier}代｜${st}] ${n.title}${extra ? `（${extra}）` : ''}`;
         })
         .join('\n') || '- 无';
     const page3Active = (state.research?.active || []).map((r) => r.name).join('、') || '无';
     const page3Done = (state.research?.completed || []).slice(0, 12).map((r) => r.name).join('、') || '无';
 
-    const systemPrompt = `你是《钢铁雄心4》科技树设计师。请根据当前剧本**所处时代**（古代/近代/一战/二战/冷战/现代/科幻），为目标国家自由设计 **10 个贴合该时代的科技树类别（branches）**，每个类别设计 **5 代（tier 1~5，共 50 个线性节点，后一代 prereqId 指向前一代 id）**。
+    const systemPrompt = `你是《钢铁雄心4》科技树总设计师。请根据当前剧本**所处时代**（古代/近代/一战/二战/冷战/现代/科幻），为目标国家自由设计 **10 个贴合该时代的科技树类别（branches）**，每个类别设计 **5 代（tier 1~5，共 50 个线性节点，后一代 prereqId 指向前一代 id）**。
 严格返回合法 JSON 对象，不要附加解释文字。
 - 例如：古代可设计步骑甲胄/水师舟楫/攻城器械/算学历法/农耕营造/冶金材料/医药丹术/火器抛射/航海贸易/兵法阵型；现代可设计陆军/海军/空军/电子计算机/工业建筑/材料科学/核理论能源/导弹突防/太空运载/陆军学说。
 - icon 使用常见 FontAwesome 6 图标名（如 fa-person-rifle, fa-ship, fa-jet-fighter, fa-microchip, fa-industry, fa-cubes, fa-atom, fa-meteor, fa-rocket, fa-chess-knight）。
-- 军工相关分支可填写 designerCat（infantry | tank | navy | aircraft）并填写 unlocksPart 以联动装备设计；前沿节点可填写 unlocksSpecial 联动特殊计划。`;
+- **精细化要求**：
+  - 研发天数随代数递增（建议第 1 代 60~80 天 → 第 5 代 140~180 天）；
+  - 每个节点的 effect 必须写出**具体可衡量的增益数值**（如“步兵软攻 +12%、夜战惩罚 -15%”或“工业产能 +10%、能源效率 +12%”），禁止空洞表述；
+  - 军工相关分支必须填写 designerCat（infantry | tank | navy | aircraft）并填写具体的 unlocksPart 以联动装备设计；
+  - 电子/科研/工业前沿节点可填写 researchBonusPct（如 3~8）；太空分支节点可填写 spaceBonusPct（如 4~10）；
+  - 第 4~5 代标志性突破节点可填写 unlocksSpecial（{ "name": "特殊计划名", "facilityType": "nuclear|aero|land_sea|cyber_ai", "riskLevel": "高|极高", "effect": "效果" }）联动特殊计划。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
@@ -875,6 +916,7 @@ ${existingTree}
 export function buildExtendTechTreePrompts({ state }) {
     const country = state.overview?.countryName || state.settings?.countryName || '目标国家';
     const date = state.overview?.date || state.settings?.scenarioDate || '2026-01-01';
+    const indLevel = state.economy?.industrialLevel || '未知';
     const extraPrompt = String(state.settings?.extraPrompt || '').trim();
     const nodes = state.techTree?.nodes || [];
     const branchList = Array.isArray(state.techTree?.branches) && state.techTree.branches.length
@@ -888,41 +930,54 @@ export function buildExtendTechTreePrompts({ state }) {
     const nextStart = globalMaxTier + 1;
     const nextEnd = globalMaxTier + 5;
 
-    const branchEnds = branchKeys.map((key) => {
+    const statusLabelMap = { completed: '已解锁', active: '研发中', available: '可研发', locked: '未解锁' };
+    const fullExistingByBranch = branchKeys.map((key) => {
         const meta = branchList.find((b) => b.key === key);
         const brNodes = nodes.filter((n) => n.branch === key).sort((a, b) => (Number(a.tier) || 0) - (Number(b.tier) || 0));
         const last = brNodes[brNodes.length - 1];
-        return `- 分支 key="${key}"（${meta?.label || key}）｜当前末节点 id="${last?.id || ''}" 第${last?.tier || 0}代【${last?.title || '无'}】`;
-    }).join('\n');
+        const lines = brNodes.map((n) => {
+            const parts = [
+                n.effect ? `效果:${n.effect}` : '',
+                n.unlocksPart ? `部件:${n.unlocksPart}` : '',
+                n.unlocksSpecial?.name ? `特殊计划:${n.unlocksSpecial.name}` : '',
+            ].filter(Boolean).join('｜');
+            return `  - id="${n.id}" 第${n.tier}代 [${statusLabelMap[n.status] || n.status}] **${n.title}**${parts ? `（${parts}）` : ''}`;
+        }).join('\n') || '  - （暂无既有节点）';
+        return `### 分支 key="${key}"（${meta?.label || key}${meta?.designerCat ? `｜装备联动:${meta.designerCat}` : ''}）｜当前末节点 id="${last?.id || ''}" 第${last?.tier || 0}代【${last?.title || '无'}】\n${lines}`;
+    }).join('\n\n');
 
-    const systemPrompt = `你是《钢铁雄心4》近未来与跨时代科技树拓展设计师。
-请基于当前**已有的科技树**，为每一个分支**向后拓展 5 代新科技（从第 ${nextStart} 代延伸到第 ${nextEnd} 代）**！
-严格要求：
-- 仅返回合法 JSON 对象，不要附加解释文字。
-- **不要重复返回已有的旧节点**，只返回新增的第 ${nextStart} ~ 第 ${nextEnd} 代节点！
-- 每个分支第 ${nextStart} 代新节点的 prereqId **必须精确指向该分支当前的末节点 id**，后面 4 代依次链式指向前一代新节点的 id！
-- 科技内容要顺着已有路线自然演进并更具突破性与想象力，同时合理控制 days（建议 140~260 天），前沿节点可设置 unlocksSpecial 联动特殊计划。`;
+    const systemPrompt = `你是《钢铁雄心4》近未来与跨时代科技树总拓展设计师。
+请完整通读下方**当前全部已有科技树节点（共 ${nodes.length} 个）**，在此基础上为每一个分支**向后精准拓展 5 代全新科技（第 ${nextStart} 代 → 第 ${nextEnd} 代）**！
+严格要求（非常重要，请精细化设计）：
+1. 仅返回合法 JSON 对象，不要附加任何 Markdown 解释文字。
+2. **严禁重复、换皮或倒退**：下方列出的全部既有科技名称、技术概念、解锁部件与特殊计划都已存在，新增的第 ${nextStart}~${nextEnd} 代**绝不可重复或雷同**，必须体现清晰的技术代差跃迁与范式演进！
+3. **只返回新增节点**：不要把已有旧节点重新返回在 nodes 数组中。
+4. **精确链式串联**：每个分支第 ${nextStart} 代新节点的 prereqId **必须精确等于该分支当前末节点 id**，第 ${nextStart + 1}~${nextEnd} 代依次链式指向前一代新节点的 id（建议使用稳定清晰的 id，如 ${branchKeys[0] || 'br'}_${nextStart}）。
+5. **精细化数值与跨模块联动**：
+   - days 按代数递进（建议第 ${nextStart} 代约 ${150 + globalMaxTier * 10} 天 → 第 ${nextEnd} 代约 ${220 + globalMaxTier * 15} 天）；
+   - effect 必须写出具体可衡量的增益数值与作战/工业/社会影响；
+   - 军事分支填写具体 unlocksPart 以联动装备设计；
+   - 科研/信息/材料分支可填写 researchBonusPct（如 4~10）；太空分支填写 spaceBonusPct（如 5~12）；
+   - 每分支的高代节点（如第 ${nextEnd - 1} 或第 ${nextEnd} 代）酌情设计 unlocksSpecial（{ "name": "特殊计划名", "facilityType": "nuclear|aero|land_sea|cyber_ai", "riskLevel": "高|极高", "effect": "重大战略效果" }）联动特殊计划！`;
 
-    const userPrompt = `目标国家：${country}
-剧本时间：${date}
-${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}
-本次拓展代数范围：**第 ${nextStart} 代 → 第 ${nextEnd} 代**（每分支新增 5 个节点）
+    const userPrompt = `目标国家：${country}｜剧本时间：${date}｜工业水平：${indLevel}
+${extraPrompt ? `玩家补充设定：${extraPrompt}\n` : ''}本次拓展代数范围：**第 ${nextStart} 代 → 第 ${nextEnd} 代**（${branchKeys.length} 个分支 × 每分支新增 5 个节点，共 ${branchKeys.length * 5} 个新节点）
 
-【各分支当前末尾节点（新节点请精确串联 prereqId）】
-${branchEnds}
+【当前已有完整科技树（共 ${nodes.length} 个节点——请通读全量清单并严禁重复概念！）】
+${fullExistingByBranch}
 
-严格按以下 JSON 格式返回（仅包含新拓展节点）：
+严格按以下 JSON 格式返回（仅包含新拓展的第 ${nextStart}~${nextEnd} 代节点）：
 {
   "nodes": [
     {
       "id": "ext_${nextStart}_1",
       "branch": "对应分支key",
       "tier": ${nextStart},
-      "title": "新科技名称",
-      "days": 180,
+      "title": "全新的跨代科技名称",
+      "days": ${160 + globalMaxTier * 10},
       "prereqId": "该分支当前末节点id",
-      "effect": "效果描述",
-      "unlocksPart": "解锁装备部件（可选）",
+      "effect": "具体量化效果描述（如 攻击/防御/产能/科研 +XX%）",
+      "unlocksPart": "解锁的新装备部件（军事分支必填，其余可选）",
       "researchBonusPct": 0,
       "spaceBonusPct": 0,
       "unlocksSpecial": null
@@ -945,7 +1000,7 @@ export function buildMiosPrompts({ state }) {
     const systemPrompt = `你是《钢铁雄心4》军工复合体与国防企业（MIO）设计师。
 请参考下方“当前已存在的军工巨头”清单与玩家补充设定，为目标国家设计 **5 个不重复** 的新专属军工巨头及各自天赋树 JSON（尽量补足陆战装甲、海军舰艇、航空战机、导弹/航天、电子雷达、轻武器等空白领域）。
 严格返回合法 JSON 对象，不要附加解释文字。
-- 每个巨头设计 4 个天赋节点，体现“量产降本线（如 产量 +20%）”vs“精工质量线（如 穿深与护甲 +15%）”vs“科研协同线（如 科研速度 +8%）”的培养分歧！`;
+- 每个巨头设计 4 个天赋节点，体现“量产降本线（如 产量 +20%）”vs“精工质量线（如 穿深与护甲 +15%）”vs“科研协同线（如 科研速度 +8%）”的培养分歧！所有天赋 effect 必须给出明确百分比数值，并尽量写清各巨头在真实/剧本历史中的主营王牌产品。`;
 
     const userPrompt = `目标国家：${country}
 剧本时间：${date}
